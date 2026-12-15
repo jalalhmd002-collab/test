@@ -1,0 +1,2963 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أداة الإرسال الجماعي لنماذج جوجل</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- SheetJS (XLSX) for reading .xlsx, .xls, and .csv files -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Ensure English numerals (Latin digits) are rendered consistently */
+        body {
+            font-family: 'Cairo', sans-serif;
+            font-variant-numeric: lining-nums tabular-nums;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        .num-en {
+            direction: ltr;
+            display: inline-block;
+            unicode-bidi: isolate;
+        }
+        .records-table {
+            display: none;
+            overflow-x: auto;
+        }
+        #records-layout[data-view="table"] .records-table {
+            display: block;
+        }
+        #records-layout[data-view="table"] #records-cards-container,
+        #records-layout[data-view="table"] .records-card-selection {
+            display: none;
+        }
+        @media (min-width: 768px) {
+            #records-layout .records-table {
+                display: block;
+            }
+            #records-layout #records-cards-container,
+            #records-layout .records-card-selection {
+                display: none;
+            }
+        }
+        .records-table th, .records-table td {
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+        .records-table .record-value-single-line {
+            display: inline-block;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            vertical-align: middle;
+            white-space: nowrap;
+            line-height: 1.25;
+        }
+        input.required-field-empty, span.required-field-empty {
+            border-color: #fca5a5;
+            background-color: #fff1f2;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-700">
+
+    <!-- Top Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <i class="ph ph-paper-plane-tilt text-xl"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight truncate">بوابة الإرسال الذكي</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">3 خطوات تلقائية بدون إعدادات يدوية لنماذج جوجل</p>
+                </div>
+            </div>
+
+            <!-- Quick Stats Badges & Auto-Save Indicator -->
+            <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm font-semibold shrink-0">
+                <div class="bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                    <span>الإجمالي:</span>
+                    <span id="stat-total" class="num-en font-bold text-slate-900">0</span>
+                </div>
+                <div class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                    <i class="ph-fill ph-check-circle text-emerald-600"></i>
+                    <span class="hidden sm:inline">أُرسل:</span>
+                    <span id="stat-sent" class="num-en font-bold">0</span>
+                </div>
+                <div class="bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                    <i class="ph-fill ph-clock text-amber-600"></i>
+                    <span class="hidden sm:inline">بانتظار الإرسال:</span>
+                    <span id="stat-pending" class="num-en font-bold">0</span>
+                </div>
+                <div class="hidden md:flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50/70 border border-emerald-200/70 px-2.5 py-1.5 rounded-lg" title="يتم حفظ الرابط والحقول والسجلات تلقائياً">
+                    <i class="ph-fill ph-floppy-disk text-emerald-600"></i>
+                    <span>حفظ تلقائي</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notification Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- 3-Step Zero-Config Inline Setup Bar -->
+        <section aria-label="خطوات الإرسال التلقائي" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+
+                <!-- Step 1: Paste Google Form URL (Silent Auto-Detect) -->
+                <div class="lg:col-span-5 flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0 num-en">1</span>
+                            <label for="cfg-form-url" class="text-sm font-bold text-slate-800">رابط نموذج جوجل</label>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span id="form-detect-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full"></span>
+                            <button type="button" id="btn-reset-form" onclick="resetFormSettings()" title="مسح رابط النموذج"
+                                class="hidden p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                                <i class="ph ph-x-circle text-base"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <input type="url" id="cfg-form-url" dir="ltr"
+                            oninput="handleFormUrlInput()" onpaste="handleFormUrlPaste()"
+                            placeholder="https://docs.google.com/forms/d/e/.../viewform"
+                            class="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                        <button type="button" id="btn-auto-detect" onclick="autoDetectGoogleForm(true)"
+                            title="إعادة قراءة حقول النموذج تلقائياً"
+                            class="px-3 py-2 rounded-xl text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer">
+                            <i id="auto-detect-icon" class="ph ph-sparkle text-base"></i>
+                            <span id="auto-detect-label" class="hidden sm:inline">كشف</span>
+                        </button>
+                    </div>
+
+                    <div id="form-detect-status" class="text-[11px] text-slate-500 flex items-center justify-between gap-2 min-h-4">
+                        <span id="form-detect-status-text">الصق الرابط ليتم اكتشاف الأسئلة وربطها تلقائياً</span>
+                        <button type="button" id="btn-toggle-matched-fields" onclick="toggleMatchedFieldsDrawer()"
+                            class="hidden text-brand-700 hover:text-brand-800 font-bold shrink-0 cursor-pointer">
+                            عرض الحقول
+                        </button>
+                    </div>
+
+                    <!-- Compact Matched Fields Preview (Hidden by default, silent auto-mapping) -->
+                    <div id="matched-fields-drawer" class="hidden pt-2 border-t border-slate-200/80 space-y-1.5">
+                        <div id="matched-fields-chips" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+                    </div>
+
+                    <!-- Fallback HTML Paste Box (Auto-shown only if CORS fetch fails) -->
+                    <div id="html-fallback-wrapper" class="hidden pt-2 border-t border-amber-200 space-y-2">
+                        <p class="text-[11px] font-semibold text-amber-800">
+                            تعذر الجلب التلقائي بسبب قيود المتصفح. افتح النموذج واضغط <span class="num-en font-mono">Ctrl+U</span> ثم الصق الكود هنا:
+                        </p>
+                        <textarea id="cfg-html-source" rows="2" dir="ltr"
+                            placeholder="الصق كود مصدر الصفحة (HTML) هنا..."
+                            class="w-full rounded-xl border border-amber-300 bg-white p-2 text-[11px] font-mono text-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"></textarea>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" onclick="document.getElementById('html-fallback-wrapper').classList.add('hidden')"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-200 transition">
+                                إخفاء
+                            </button>
+                            <button type="button" onclick="parseHtmlSourceFallback()"
+                                class="px-3 py-1 rounded-lg text-[11px] font-bold text-white bg-slate-800 hover:bg-slate-900 transition flex items-center gap-1 cursor-pointer">
+                                <i class="ph ph-cpu"></i>
+                                <span>استخراج الحقول</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Upload Excel / CSV -->
+                <div class="lg:col-span-4 flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0 num-en">2</span>
+                            <h2 id="import-title" class="text-sm font-bold text-slate-800">ملف البيانات (Excel / CSV)</h2>
+                        </div>
+                        <span id="upload-status-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800"></span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="flex-1 min-w-[150px] flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-emerald-300 bg-white hover:bg-emerald-50/60 px-3 py-2 text-xs sm:text-sm font-bold text-emerald-800 transition cursor-pointer focus-within:ring-2 focus-within:ring-emerald-500/40">
+                            <i class="ph ph-file-xls text-lg text-emerald-600" aria-hidden="true"></i>
+                            <span>رفع ملف Excel أو CSV</span>
+                            <input type="file" id="file-upload" accept=".xlsx,.xls,.csv" class="sr-only" onchange="handleFileUpload(event)">
+                        </label>
+                        <button type="button" id="btn-download-template" onclick="downloadExcelTemplate()"
+                            title="تحميل ملف Excel جاهز للتعبئة بأعمدة النموذج"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 transition shrink-0 cursor-pointer">
+                            <i class="ph ph-download-simple text-base text-brand-600" aria-hidden="true"></i>
+                            <span>تحميل قالب Excel</span>
+                        </button>
+                    </div>
+
+                    <p id="upload-status-text" class="text-[11px] text-slate-500 min-h-4">
+                        مطابقة ذكية تلقائية لعناوين الأعمدة العربية والإنجليزية
+                    </p>
+                </div>
+
+                <!-- Step 3: Single One-Click "Send All Valid" Action -->
+                <div class="lg:col-span-3 flex flex-col justify-between rounded-xl border border-brand-200 bg-brand-50/40 p-3.5 space-y-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center shrink-0 num-en">3</span>
+                        <span class="text-sm font-bold text-slate-800">الإرسال الفوري</span>
+                    </div>
+
+                    <button type="button" id="btn-send-all-valid" onclick="sendAllValidRecords()" disabled
+                        class="w-full px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+                        <i class="ph-fill ph-paper-plane-tilt text-base"></i>
+                        <span>إرسال الكل الصالح (<span id="valid-sendable-count" class="num-en">0</span>)</span>
+                    </button>
+
+                    <p id="send-step-hint" class="text-[11px] text-slate-500 text-center min-h-4">
+                        يرسل جميع السجلات الصالحة غير المرسلة بضغطة واحدة
+                    </p>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Required Fields & Mapping Status Summary Card -->
+        <section id="mapping-status-card" aria-labelledby="mapping-status-title"
+            class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i class="ph-fill ph-git-diff text-brand-600 text-lg" aria-hidden="true"></i>
+                    <h2 id="mapping-status-title" class="text-sm font-bold text-slate-800">حالة الحقول المطلوبة والربط</h2>
+                </div>
+                <div id="mapping-status-counters" class="flex flex-wrap items-center gap-2 text-[11px] font-bold"></div>
+            </div>
+            <div id="mapping-status-list" class="flex flex-wrap gap-2 text-xs"></div>
+            <div id="mapping-unmatched-columns" class="hidden pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5"></div>
+        </section>
+
+        <!-- Section 2: Search, Filter, Batch Actions & Records Table -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <!-- Toolbar -->
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Search & Status Filter -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+                    <div class="relative flex-1 max-w-md">
+                        <i class="ph ph-magnifying-glass text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 text-base"></i>
+                        <input type="text" id="search-input" oninput="resetRecordsPage()"
+                            placeholder="بحث بالاسم، رقم الهوية، أو الجوال..."
+                            class="w-full pr-10 pl-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                    </div>
+                    <select id="status-filter" onchange="resetRecordsPage()"
+                        class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                        <option value="all">جميع الحالات</option>
+                        <option value="pending">قيد الانتظار</option>
+                        <option value="sent">أُرسل الطلب، والاستلام غير مؤكد</option>
+                        <option value="error">بيانات ناقصة</option>
+                        <option value="failed">سجلات لم تُرسل</option>
+                        <option id="last-batch-failed-filter" value="batch-failed" hidden disabled>الإخفاقات في آخر دفعة</option>
+                    </select>
+                </div>
+
+                <!-- Table Management Actions -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btn-send-selected" onclick="sendSelectedRecords()" disabled
+                        class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                        <i class="ph ph-paper-plane-tilt text-base"></i>
+                        <span>إرسال المحدد (<span id="selected-sendable-count" class="num-en">0</span>)</span>
+                    </button>
+                    <button type="button" id="btn-delete-selected" onclick="deleteSelectedRecords()" disabled
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph ph-trash text-base"></i>
+                        <span>حذف المحدد</span>
+                    </button>
+                    <button type="button" onclick="clearAllRecords()"
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph ph-broom text-base"></i>
+                        <span>إفراغ الكل</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Batch Progress Bar (Visible during batch send) -->
+            <div id="batch-progress-wrapper" class="hidden bg-brand-50 border-b border-brand-100 px-5 py-3">
+                <div class="flex items-center justify-between text-xs font-bold text-brand-800 mb-1.5">
+                    <span class="flex items-center gap-2">
+                        <i class="ph ph-spinner animate-spin text-base"></i>
+                        <span id="batch-progress-text">جاري إرسال السجلات الصالحة...</span>
+                    </span>
+                    <span id="batch-progress-counter" class="num-en">0 / 0</span>
+                </div>
+                <div class="w-full bg-brand-200/70 rounded-full h-2 overflow-hidden">
+                    <div id="batch-progress-bar" class="bg-brand-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <section id="batch-report" class="hidden border-b border-slate-200 bg-slate-50 px-4 py-3" aria-labelledby="batch-report-title">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div role="status">
+                        <h3 id="batch-report-title" class="text-sm font-bold text-slate-800">ملخص الإرسال الجماعي</h3>
+                        <p class="mt-1 flex flex-wrap gap-x-4 text-xs font-semibold">
+                            <span class="text-emerald-700">طلبات أُرسلت <strong id="batch-report-sent" class="num-en">0</strong></span>
+                            <span class="text-rose-700">سجلات لم تُرسل <strong id="batch-report-failed" class="num-en">0</strong></span>
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="batch-report-filter" onclick="filterLastBatchFailures()"
+                            class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+                            عرض السجلات التي لم تُرسل
+                        </button>
+                        <button type="button" onclick="document.getElementById('batch-report').classList.add('hidden')"
+                            class="rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200">إغلاق</button>
+                    </div>
+                </div>
+            </section>
+
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 px-4 py-2.5 text-xs text-slate-600">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span id="records-page-range" role="status" aria-live="polite">لا توجد نتائج</span>
+                    <button type="button" id="btn-toggle-unmatched-cols" onclick="toggleUnmatchedColumns()"
+                        class="hidden rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <label for="records-page-size" class="inline-flex items-center gap-2 font-semibold">
+                        سجلات لكل صفحة
+                        <select id="records-page-size" dir="ltr" onchange="changeRecordsPageSize(this.value)"
+                            class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500">
+                            <option value="25">25</option>
+                            <option value="50" selected>50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                    <label for="records-page-number" class="inline-flex items-center gap-2 font-semibold">
+                        الصفحة
+                        <select id="records-page-number" dir="ltr" onchange="changeRecordsPage(this.value)" disabled
+                            class="min-w-12 rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:bg-slate-50">
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <div id="records-layout" data-view="table">
+                <!-- Desktop Table View -->
+                <div class="records-table overflow-x-auto">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr id="records-table-head-row" class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500">
+                                <!-- Headers injected dynamically via JS -->
+                            </tr>
+                        </thead>
+                        <tbody id="records-table-body" class="divide-y divide-slate-100 text-xs" oninput="handleRecordExtraInput(event)" onchange="handleRecordExtraInput(event)">
+                            <!-- Rows injected via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Cards for narrow layouts -->
+                <label class="records-card-selection flex items-center gap-2 border-b border-slate-100 px-4 py-2 text-xs font-semibold text-slate-700">
+                    <input type="checkbox" id="select-all-cards-checkbox" onchange="toggleSelectAll(this.checked)"
+                        class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                    تحديد كل النتائج
+                </label>
+                <div id="records-cards-container" class="divide-y divide-slate-100" oninput="handleRecordExtraInput(event)" onchange="handleRecordExtraInput(event)">
+                    <!-- Cards injected via JS -->
+                </div>
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="py-16 px-4 text-center">
+                <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
+                    <i class="ph ph-users-three text-3xl"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-800">لا توجد سجلات لعرضها حالياً</h3>
+                <p id="records-empty-message" class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+                    الصق رابط النموذج ثم ارفع ملف Excel أو CSV لعرض السجلات هنا.
+                </p>
+            </div>
+        </section>
+
+        <!-- Field Mapping Reference Footer Note -->
+        <footer class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+                <i class="ph-fill ph-link text-brand-600 text-base shrink-0"></i>
+                <span class="truncate">النموذج المرتبط: <code id="footer-form-id" class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded">لم يُربط نموذج بعد</code></span>
+            </div>
+            <div id="footer-field-badges" class="flex flex-wrap items-center gap-2 text-[11px]"></div>
+        </footer>
+    </main>
+
+    <!-- Custom Confirmation Modal (Replaces native confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center gap-3 text-rose-600">
+                <div class="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                    <i class="ph ph-warning-circle text-2xl"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">تأكيد الإجراء</h3>
+            </div>
+            <p id="modal-message" class="text-sm text-slate-600 leading-relaxed">هل أنت متأكد من المتابعة؟</p>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+                    إلغاء
+                </button>
+                <button type="button" id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 transition">
+                    تأكيد الحذف
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // Configuration & State
+        // ==========================================
+        const DEFAULT_FORM_SETTINGS = {
+            formUrl: '',
+            nameEntry: '',
+            idEntry: '',
+            dateEntry: '',
+            splitDate: true,
+            phoneEntry: '',
+            motherEntry: '',
+            addressEntry: '',
+            genderEntry: '',
+            socialEntry: '',
+            familyMembersEntry: '',
+            detectedFields: [],
+            unmappedEntryKeys: [],
+            requiredEntryKeys: [],
+            sourceColumnsByEntry: {},
+            extraFieldValues: {}
+        };
+
+        const EXTENDED_FIELD_DEFS = [
+            { key: 'phoneNumber', settingKey: 'phoneEntry', labelAr: 'رقم الجوال', shortLabel: 'Phone', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+            { key: 'motherName', settingKey: 'motherEntry', labelAr: 'اسم الأم', shortLabel: 'Mother', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
+            { key: 'detailedAddress', settingKey: 'addressEntry', labelAr: 'العنوان', shortLabel: 'Address', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+            { key: 'gender', settingKey: 'genderEntry', labelAr: 'الجنس', shortLabel: 'Gender', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
+            { key: 'socialStatus', settingKey: 'socialEntry', labelAr: 'الحالة الاجتماعية', shortLabel: 'Status', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+            { key: 'familyMembers', settingKey: 'familyMembersEntry', labelAr: 'عدد أفراد الأسرة', shortLabel: 'Family', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' }
+        ];
+        const STANDARD_FIELD_DEFS = [
+            { key: 'fullName', recordKey: 'name', settingKey: 'nameEntry', labelAr: 'الاسم الكامل' },
+            { key: 'birthDate', recordKey: 'birthdate', settingKey: 'dateEntry', labelAr: 'تاريخ الميلاد', numeric: true },
+            { key: 'idNumber', settingKey: 'idEntry', labelAr: 'رقم الهوية', numeric: true },
+            ...EXTENDED_FIELD_DEFS
+        ];
+
+        // Use fresh storage keys so the clean version opens without old data or mappings.
+        const SETTINGS_STORAGE_KEY = 'gform_bulk_sender_settings_v3';
+        const STORAGE_KEY = 'gform_bulk_sender_records_v2';
+
+        let formSettings = { ...DEFAULT_FORM_SETTINGS };
+        let records = [];
+        let recordsPageSize = 50;
+        let recordsPage = 1;
+        let isBatchSending = false;
+        let isAutoDetecting = false;
+        let showUnmatchedColumns = false;
+        let formUrlDetectTimer = null;
+        let lastDetectedViewUrl = '';
+        let lastBatchFailedIds = new Set();
+        let pendingConfirmCallback = null;
+
+        // ==========================================
+        // Initialization & Local Storage
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSettingsFromStorage();
+            loadRecordsFromStorage();
+            syncSetupBarInputs();
+            updateFooterSummary();
+            renderRecords();
+            updateStats();
+            const layout = document.getElementById('records-layout');
+            window.addEventListener('resize', () => updateRecordsLayout(layout));
+        });
+
+        function normalizeEntryKey(val) {
+            const match = normalizeDigits(val).trim().match(/^(?:entry\.)?(\d+)$/);
+            return match ? `entry.${match[1]}` : '';
+        }
+
+        function loadSettingsFromStorage() {
+            try {
+                const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        formSettings = {
+                            ...DEFAULT_FORM_SETTINGS,
+                            ...parsed,
+                            detectedFields: Array.isArray(parsed.detectedFields) ? parsed.detectedFields : [],
+                            unmappedEntryKeys: Array.isArray(parsed.unmappedEntryKeys) ? parsed.unmappedEntryKeys : [],
+                            requiredEntryKeys: Array.isArray(parsed.requiredEntryKeys) ? parsed.requiredEntryKeys : [],
+                            sourceColumnsByEntry: parsed.sourceColumnsByEntry && typeof parsed.sourceColumnsByEntry === 'object'
+                                ? parsed.sourceColumnsByEntry : {},
+                            extraFieldValues: parsed.extraFieldValues && typeof parsed.extraFieldValues === 'object'
+                                ? parsed.extraFieldValues : {}
+                        };
+                    }
+                }
+                if (formSettings.detectedFields.length) {
+                    lastDetectedViewUrl = getResolvedFormEndpoints(formSettings.formUrl).viewUrl;
+                }
+            } catch (e) {
+                console.warn('Could not load settings from localStorage:', e);
+            }
+        }
+
+        function saveSettingsToStorage() {
+            try {
+                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(formSettings));
+            } catch (e) {
+                console.warn('Could not save settings to localStorage:', e);
+            }
+        }
+
+        function syncSetupBarInputs() {
+            const urlInput = document.getElementById('cfg-form-url');
+            if (urlInput && urlInput.value !== (formSettings.formUrl || '')) {
+                urlInput.value = formSettings.formUrl || '';
+            }
+            updateSetupStepUI();
+        }
+
+        function toggleMatchedFieldsDrawer() {
+            const drawer = document.getElementById('matched-fields-drawer');
+            const btn = document.getElementById('btn-toggle-matched-fields');
+            if (!drawer || !btn) return;
+            const willShow = drawer.classList.contains('hidden');
+            drawer.classList.toggle('hidden', !willShow);
+            btn.textContent = willShow ? 'إخفاء الحقول' : 'عرض الحقول';
+        }
+
+        function updateSetupStepUI() {
+            const fields = formSettings.detectedFields || [];
+            const { viewUrl } = getResolvedFormEndpoints();
+            const badge = document.getElementById('form-detect-badge');
+            const statusText = document.getElementById('form-detect-status-text');
+            const toggleBtn = document.getElementById('btn-toggle-matched-fields');
+            const resetBtn = document.getElementById('btn-reset-form');
+            const chipsEl = document.getElementById('matched-fields-chips');
+
+            if (resetBtn) {
+                resetBtn.classList.toggle('hidden', !formSettings.formUrl && fields.length === 0);
+            }
+
+            if (badge && statusText && toggleBtn) {
+                if (isAutoDetecting) {
+                    badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-100 text-brand-700';
+                    badge.textContent = 'جاري الكشف...';
+                    statusText.textContent = 'جاري قراءة أسئلة النموذج وربطها تلقائياً...';
+                    toggleBtn.classList.add('hidden');
+                } else if (fields.length > 0 && viewUrl) {
+                    badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 num-en';
+                    badge.textContent = `${fields.length} حقل`;
+                    statusText.textContent = 'تم اكتشاف الحقول وربطها تلقائياً';
+                    toggleBtn.classList.remove('hidden');
+                } else if (formSettings.formUrl && !viewUrl) {
+                    badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+                    badge.textContent = 'رابط غير صالح';
+                    statusText.textContent = 'أدخل رابط Google Forms ينتهي بـ /viewform أو /formResponse';
+                    toggleBtn.classList.add('hidden');
+                } else if (fields.length > 0) {
+                    badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 num-en';
+                    badge.textContent = `${fields.length} حقل`;
+                    statusText.textContent = 'تم استخراج الحقول — الصق رابط النموذج للإرسال';
+                    toggleBtn.classList.remove('hidden');
+                } else {
+                    badge.className = 'hidden';
+                    statusText.textContent = 'الصق الرابط ليتم اكتشاف الأسئلة وربطها تلقائياً';
+                    toggleBtn.classList.add('hidden');
+                }
+            }
+
+            if (chipsEl) {
+                chipsEl.innerHTML = fields.map(field => {
+                    const isStd = STANDARD_FIELD_DEFS.some(def => formSettings[def.settingKey] === field.entryKey);
+                    const chipClass = isStd
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-white text-slate-700 border-slate-200';
+                    const optsHint = field.options?.length ? `الخيارات: ${field.options.join(' / ')}` : '';
+                    const reqMark = field.isRequired ? '<span class="text-rose-600">*</span>' : '';
+                    const optBadge = field.options?.length ? ` <span class="text-[10px] opacity-75">(${field.options.length})</span>` : '';
+                    return `<span class="${chipClass} border px-2 py-0.5 rounded-md font-semibold" ${optsHint ? `title="${escapeHtml(optsHint)}"` : ''}>${escapeHtml(field.title)}${reqMark}${optBadge}</span>`;
+                }).join('');
+            }
+
+            // Step 2: Upload status
+            const uploadBadge = document.getElementById('upload-status-badge');
+            const uploadText = document.getElementById('upload-status-text');
+            const sendableCount = getAllValidSendableRecords().length;
+            if (uploadBadge && uploadText) {
+                if (records.length > 0) {
+                    uploadBadge.classList.remove('hidden');
+                    uploadBadge.textContent = `${records.length} سجل`;
+                    uploadText.textContent = `${sendableCount} سجل صالح وجاهز للإرسال`;
+                } else {
+                    uploadBadge.classList.add('hidden');
+                    uploadText.textContent = 'مطابقة ذكية تلقائية لعناوين الأعمدة العربية والإنجليزية';
+                }
+            }
+
+            // Step 3: Send All Valid button
+            const sendAllBtn = document.getElementById('btn-send-all-valid');
+            const sendableEl = document.getElementById('valid-sendable-count');
+            const sendHint = document.getElementById('send-step-hint');
+            const hasSendingRecord = records.some(r => r.status === 'sending');
+            const canSend = Boolean(viewUrl) && sendableCount > 0 && !isBatchSending && !hasSendingRecord && !isAutoDetecting;
+            if (sendableEl) sendableEl.textContent = sendableCount;
+            if (sendAllBtn) sendAllBtn.disabled = !canSend;
+            if (sendHint) {
+                if (!viewUrl) {
+                    sendHint.textContent = 'أكمل الخطوة 1 (رابط النموذج) أولاً';
+                } else if (records.length === 0) {
+                    sendHint.textContent = 'ارفع ملف البيانات في الخطوة 2';
+                } else if (sendableCount === 0) {
+                    sendHint.textContent = 'لا توجد سجلات صالحة بانتظار الإرسال';
+                } else {
+                    sendHint.textContent = 'يرسل جميع السجلات الصالحة غير المرسلة بضغطة واحدة';
+                }
+            }
+
+            renderMappingStatusCard();
+        }
+
+        function downloadExcelTemplate() {
+            if (typeof XLSX === 'undefined') {
+                showToast('مكتبة إنشاء ملفات Excel قيد التحميل، يرجى المحاولة مرة أخرى.', 'error');
+                return;
+            }
+
+            const detected = formSettings.detectedFields || [];
+            const defaultHeaders = [
+                'الاسم الكامل',
+                'رقم الهوية',
+                'تاريخ الميلاد',
+                'رقم الجوال',
+                'اسم الأم',
+                'العنوان التفصيلي',
+                'الجنس',
+                'الحالة الاجتماعية'
+            ];
+            const headers = detected.length > 0 ? detected.map(field => field.title) : defaultHeaders;
+
+            const ws = XLSX.utils.aoa_to_sheet([headers]);
+            ws['!cols'] = headers.map(h => ({ wch: Math.max(18, Math.min(42, String(h).length + 6)) }));
+            ws['!views'] = [{ rightToLeft: true }];
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'البيانات');
+            XLSX.writeFile(wb, 'google-form-template.xlsx');
+
+            showToast(
+                detected.length > 0
+                    ? `تم تحميل قالب Excel يحتوي على ${headers.length} عمود مطابق لأسئلة النموذج.`
+                    : `تم تحميل قالب Excel الافتراضي (${headers.length} أعمدة).`,
+                'success'
+            );
+        }
+
+        function getImportedColumnTitles() {
+            const seen = new Set();
+            const titles = [];
+            records.forEach(record => {
+                getRecordSourceFields(record).forEach(({ title }) => {
+                    if (title && !seen.has(title)) {
+                        seen.add(title);
+                        titles.push(title);
+                    }
+                });
+            });
+            return titles;
+        }
+
+        function computeFormMappingStatus() {
+            const fields = formSettings.detectedFields || [];
+            const importedTitles = getImportedColumnTitles();
+            const importedHeadings = importedTitles.map(title => ({ title, heading: describeHeading(title) }));
+            const requiredSet = new Set((formSettings.requiredEntryKeys || []).map(normalizeEntryKey).filter(Boolean));
+            const matchedSourceTitles = new Set();
+
+            const fieldStatuses = fields.map(field => {
+                const isRequired = Boolean(field.isRequired) || requiredSet.has(field.entryKey);
+                const explicitKey = formSettings.sourceColumnsByEntry?.[field.entryKey];
+                let matchedColumn = '';
+                if (explicitKey) {
+                    try {
+                        matchedColumn = JSON.parse(explicitKey)[0] || '';
+                    } catch {
+                        matchedColumn = '';
+                    }
+                }
+                if (!matchedColumn && importedHeadings.length > 0) {
+                    const qHeading = describeHeading(field.title);
+                    let bestScore = 0;
+                    let bestTitle = '';
+                    importedHeadings.forEach(({ title, heading }) => {
+                        const score = title === field.title ? 6 : headingScore(qHeading, heading);
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestTitle = title;
+                        } else if (score && score === bestScore) {
+                            bestTitle = '';
+                        }
+                    });
+                    if (bestScore > 0 && bestTitle) matchedColumn = bestTitle;
+                }
+                if (matchedColumn) matchedSourceTitles.add(matchedColumn);
+                const hasDefault = typeof formSettings.extraFieldValues?.[field.entryKey] === 'string'
+                    && formSettings.extraFieldValues[field.entryKey].trim() !== '';
+                const state = matchedColumn ? 'matched' : hasDefault ? 'defaulted' : isRequired ? 'missing' : 'optional';
+                return { field, isRequired, matchedColumn, state };
+            });
+
+            const unmatchedColumns = importedTitles.filter(title => !matchedSourceTitles.has(title));
+            return { fields, importedTitles, fieldStatuses, unmatchedColumns };
+        }
+
+        function renderMappingStatusCard() {
+            const card = document.getElementById('mapping-status-card');
+            const countersEl = document.getElementById('mapping-status-counters');
+            const listEl = document.getElementById('mapping-status-list');
+            const unmatchedEl = document.getElementById('mapping-unmatched-columns');
+            if (!card || !countersEl || !listEl || !unmatchedEl) return;
+
+            const { fields, importedTitles, fieldStatuses, unmatchedColumns } = computeFormMappingStatus();
+            if (fields.length === 0 && importedTitles.length === 0) {
+                card.classList.add('hidden');
+                return;
+            }
+            card.classList.remove('hidden');
+
+            if (fields.length === 0) {
+                countersEl.innerHTML = `
+                    <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 num-en">${importedTitles.length} عمود مستورد</span>
+                    <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">بانتظار رابط النموذج للمطابقة</span>
+                `;
+                listEl.innerHTML = importedTitles.map(title => `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-semibold">
+                        <i class="ph ph-table text-slate-400"></i>
+                        <span>${escapeHtml(title)}</span>
+                    </span>
+                `).join('');
+                unmatchedEl.classList.add('hidden');
+                unmatchedEl.innerHTML = '';
+                return;
+            }
+
+            const matchedCount = fieldStatuses.filter(s => s.state === 'matched' || s.state === 'defaulted').length;
+            const missingRequiredCount = fieldStatuses.filter(s => s.state === 'missing').length;
+            const hasUploadedFile = importedTitles.length > 0;
+
+            countersEl.innerHTML = `
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 num-en">
+                    مربوط: ${matchedCount} / ${fields.length}
+                </span>
+                ${missingRequiredCount > 0
+                    ? `<span class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 num-en">مطلوب مفقود: ${missingRequiredCount}</span>`
+                    : (hasUploadedFile
+                        ? `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">جميع الحقول المطلوبة متوفرة ✓</span>`
+                        : `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">ارفع ملفاً للتحقق من المطابقة</span>`)
+                }
+            `;
+
+            listEl.innerHTML = fieldStatuses.map(({ field, isRequired, matchedColumn, state }) => {
+                if (state === 'matched') {
+                    const showArrow = matchedColumn !== field.title;
+                    return `
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold">
+                            <i class="ph-fill ph-check-circle text-emerald-600"></i>
+                            <span>${escapeHtml(field.title)}</span>
+                            ${showArrow ? `<span class="text-emerald-600 font-normal">← ${escapeHtml(matchedColumn)}</span>` : ''}
+                        </span>
+                    `;
+                }
+                if (state === 'defaulted') {
+                    return `
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 text-sky-800 font-semibold">
+                            <i class="ph-fill ph-check-circle text-sky-600"></i>
+                            <span>${escapeHtml(field.title)} (قيمة افتراضية)</span>
+                        </span>
+                    `;
+                }
+                if (state === 'missing') {
+                    return `
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-semibold">
+                            <i class="ph-fill ph-warning-circle text-rose-600"></i>
+                            <span>${escapeHtml(field.title)}</span>
+                            <span class="text-[10px] bg-rose-100 px-1.5 py-0.5 rounded">${hasUploadedFile ? 'مطلوب - غير موجود' : 'مطلوب'}</span>
+                        </span>
+                    `;
+                }
+                return `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 font-medium">
+                        <i class="ph ph-minus-circle text-slate-400"></i>
+                        <span>${escapeHtml(field.title)}</span>
+                        <span class="text-[10px] text-slate-400">${isRequired ? 'مطلوب' : 'اختياري'}</span>
+                    </span>
+                `;
+            }).join('');
+
+            if (unmatchedColumns.length > 0) {
+                unmatchedEl.classList.remove('hidden');
+                unmatchedEl.innerHTML = `<span class="font-bold text-slate-600">أعمدة في الملف غير مربوطة بسؤال:</span>`
+                    + unmatchedColumns.map(col => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(col)}</span>`).join('');
+            } else {
+                unmatchedEl.classList.add('hidden');
+                unmatchedEl.innerHTML = '';
+            }
+        }
+
+        function handleFormUrlChange() {
+            const urlInput = document.getElementById('cfg-form-url');
+            const formUrl = urlInput ? urlInput.value.trim() : '';
+            if (formUrl === formSettings.formUrl) return false;
+
+            const previousEndpoint = getResolvedFormEndpoints().actionUrl;
+            const nextEndpoint = getResolvedFormEndpoints(formUrl).actionUrl;
+            const keepMappings = !formSettings.formUrl || (previousEndpoint && previousEndpoint === nextEndpoint);
+            if (!previousEndpoint && nextEndpoint && keepMappings && formSettings.detectedFields.length) {
+                // The user can parse a form and edit records before entering its link.
+                records.forEach(record => {
+                    const valuesByForm = record.extraValuesByForm;
+                    if (!valuesByForm?.['']) return;
+                    valuesByForm[nextEndpoint] = { ...valuesByForm[nextEndpoint], ...valuesByForm[''] };
+                    delete valuesByForm[''];
+                });
+                saveRecordsToStorage();
+            }
+            formSettings = { ...(keepMappings ? formSettings : DEFAULT_FORM_SETTINGS), formUrl };
+            if (!keepMappings) {
+                lastDetectedViewUrl = '';
+                const htmlSource = document.getElementById('cfg-html-source');
+                if (htmlSource) htmlSource.value = '';
+                document.getElementById('html-fallback-wrapper')?.classList.add('hidden');
+            }
+            saveSettingsToStorage();
+            updateSetupStepUI();
+            updateFooterSummary();
+            renderRecords();
+            return true;
+        }
+
+        function handleFormUrlInput() {
+            clearTimeout(formUrlDetectTimer);
+            handleFormUrlChange();
+            const { viewUrl } = getResolvedFormEndpoints();
+            if (!viewUrl || viewUrl === lastDetectedViewUrl) return;
+            formUrlDetectTimer = setTimeout(() => {
+                autoDetectGoogleForm(false);
+            }, 350);
+        }
+
+        function handleFormUrlPaste() {
+            clearTimeout(formUrlDetectTimer);
+            setTimeout(() => {
+                handleFormUrlChange();
+                const { viewUrl } = getResolvedFormEndpoints();
+                if (viewUrl && viewUrl !== lastDetectedViewUrl) {
+                    autoDetectGoogleForm(false);
+                }
+            }, 30);
+        }
+
+        function resetFormSettings() {
+            clearTimeout(formUrlDetectTimer);
+            lastDetectedViewUrl = '';
+            formSettings = { ...DEFAULT_FORM_SETTINGS };
+            const urlInput = document.getElementById('cfg-form-url');
+            const htmlSource = document.getElementById('cfg-html-source');
+            if (urlInput) urlInput.value = '';
+            if (htmlSource) htmlSource.value = '';
+            document.getElementById('html-fallback-wrapper')?.classList.add('hidden');
+            document.getElementById('matched-fields-drawer')?.classList.add('hidden');
+            saveSettingsToStorage();
+            syncSetupBarInputs();
+            updateFooterSummary();
+            renderRecords();
+            showToast('تم مسح إعدادات النموذج.', 'info');
+        }
+
+        function getResolvedFormEndpoints(rawUrl = formSettings.formUrl) {
+            const emptyEndpoints = { actionUrl: '', viewUrl: '' };
+            try {
+                const url = new URL(rawUrl);
+                const match = url.pathname.match(/^(\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+)(?:\/(?:viewform|formResponse|edit))?\/?$/);
+                if (url.origin !== 'https://docs.google.com' || url.username || url.password || !match) {
+                    return emptyEndpoints;
+                }
+                const base = url.origin + match[1].replace(/^\/forms\/u\/\d+\//, '/forms/');
+                return { actionUrl: base + '/formResponse', viewUrl: base + '/viewform' };
+            } catch {
+                return emptyEndpoints;
+            }
+        }
+
+        // ==========================================
+        // Intelligent Google Form Auto-Detector (FB_PUBLIC_LOAD_DATA_)
+        // ==========================================
+        function normalizeArabicForMatch(text) {
+            return String(text || '')
+                .toLowerCase()
+                .replace(/[\u064B-\u065F\u0670]/g, '') // Strip Arabic diacritics (tashkeel)
+                .replace(/[أإآ]/g, 'ا')
+                .replace(/ة/g, 'ه')
+                .replace(/ى/g, 'ي')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function classifyQuestionTitle(title) {
+            const norm = normalizeArabicForMatch(title)
+                .replace(/^(?:ما هو|ما هي|ادخل|يرجي ادخال)\s+/, '')
+                .replace(/[؟?*:：]+$/u, '')
+                .trim();
+            if (!norm) return null;
+
+            if (/^(?:familymembers|(?:family|household)[ _-](?:members|size)|number of (?:household|family) members)$/.test(norm)
+                || /^(?:(?:اجمالي(?: عدد)?|عدد) (?:افراد|اعضاء) (?:الاسره|العائله|البيت|اسرتك|عائلتك)|حجم (?:الاسره|العائله))(?: (?:بما فيهم|بما في ذلك|شاملا|شامل) رب (?:الاسره|العائله))?$/.test(norm)) {
+                return 'familyMembers';
+            }
+
+            if (/^(?:(?:اسم )?(?:الام|ام|الوالده|والده)(?: الكامل)?|الاسم الكامل (?:للام|للوالده)|mother[ _-]?name|mother's name|name of (?:the )?mother)$/.test(norm)) {
+                return 'motherName';
+            }
+
+            if (/^(?:(?:رقم )?(?:الهويه|هويه|الوثيقه|البطاقه الشخصيه)|الرقم الوطني|رقم وطني)(?: (?:الشخصيه|للمستفيد|المستفيد|رب الاسره|رب العائله|مقدم الطلب))?$/.test(norm)
+                || /^(?:(?:national[ _-]?)?id(?:[ _-]?number)?)$/.test(norm)) {
+                return 'idNumber';
+            }
+
+            if (/^(?:تاريخ (?:الميلاد|الولاده)(?: (?:المستفيد|للمستفيد|رب الاسره))?|الميلاد|birth[ _-]?date|date of birth|dob)$/.test(norm)) {
+                return 'birthDate';
+            }
+
+            if (/^(?:(?:رقم )?(?:ال)?(?:جوال|هاتف|موبايل|تلفون|تليفون|خلوي)(?: (?:الشخصي|المحمول|المستفيد|للتواصل|رب الاسره))?|رقم التواصل|(?:mobile(?: phone)?|phone)(?:[ _-]?number)?)$/.test(norm)) {
+                return 'phoneNumber';
+            }
+
+            if (/^(?:ال)?عنوان(?: (?:التفصيلي|الحالي|بالتفصيل|المستفيد|السكن|الاقامه))?$/.test(norm)
+                || /^(?:(?:مكان )?السكن(?: الحالي)?|مكان الاقامه|سكن|(?:detailed[ _-]?|home )?address|residence)$/.test(norm)) {
+                return 'detailedAddress';
+            }
+
+            if (/^(?:الجنس|جنس|النوع الاجتماعي)(?: (?:المستفيد|رب الاسره))?$|^(?:ذكر\s*[/–-]\s*انثي|gender|sex)$/.test(norm)) {
+                return 'gender';
+            }
+
+            if (/^(?:(?:الحاله|الوضع) (?:الاجتماعيه|الاجتماعي)(?: (?:للمستفيد|المستفيد|رب الاسره))?|اجتماعيه|(?:social|marital)[ _-]?status)$/.test(norm)) {
+                return 'socialStatus';
+            }
+
+            if (/^(?:الاسم|اسم)(?: (?:ال)?(?:كامل|رباعي|ثلاثي))?(?: (?:للمستفيد|المستفيد|مقدم الطلب|رب الاسره|رب العائله|صاحب الطلب))?$/.test(norm)
+                || /^(?:name|full[ _-]?name)(?: of (?:the )?(?:applicant|beneficiary|head of household))?$/.test(norm)) {
+                return 'fullName';
+            }
+
+            return null;
+        }
+
+        function extractBalancedArrayJson(text, startBracketIndex) {
+            let depth = 0;
+            let inString = false;
+            let escapeNext = false;
+
+            for (let i = startBracketIndex; i < text.length; i++) {
+                const ch = text[i];
+                if (escapeNext) {
+                    escapeNext = false;
+                    continue;
+                }
+                if (ch === '\\') {
+                    escapeNext = true;
+                    continue;
+                }
+                if (ch === '"') {
+                    inString = !inString;
+                    continue;
+                }
+                if (!inString) {
+                    if (ch === '[') depth++;
+                    else if (ch === ']') {
+                        depth--;
+                        if (depth === 0) {
+                            return text.slice(startBracketIndex, i + 1);
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+
+        function decodeHtmlEntities(str) {
+            return String(str || '')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;|&apos;/g, "'")
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+                .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+                .replace(/&amp;/g, '&');
+        }
+
+        function parseQuestionItemArray(qItem) {
+            if (!Array.isArray(qItem)) return [];
+            const title = String(qItem[1] || '').trim();
+            const typeCode = qItem[3]; // 0=short, 1=paragraph, 2=radio, 3=dropdown, 4=checkbox, 5=scale, 7=grid, 9=date
+            const subEntries = Array.isArray(qItem[4]) ? qItem[4] : [];
+            const results = [];
+
+            subEntries.forEach(sub => {
+                if (!Array.isArray(sub) || sub[0] === undefined || sub[0] === null) return;
+                const rawEntryId = String(sub[0]).trim();
+                if (!/^\d+$/.test(rawEntryId)) return;
+
+                const entryKey = `entry.${rawEntryId}`;
+                const isDateQuestion = typeCode === 9;
+                const isRequired = sub[2] === 1 || sub[2] === true;
+                const rawOptions = Array.isArray(sub[1]) ? sub[1] : [];
+                const options = rawOptions
+                    .filter(opt => Array.isArray(opt) && typeof opt[0] === 'string' && opt[0].trim() !== '')
+                    .map(opt => opt[0].trim());
+                const rowLabel = Array.isArray(sub[3]) && typeof sub[3][0] === 'string' ? sub[3][0].trim() : '';
+                const fullTitle = rowLabel && title ? `${title} - ${rowLabel}` : (title || rowLabel || `سؤال (${entryKey})`);
+                const mappedRole = classifyQuestionTitle(fullTitle);
+
+                results.push({
+                    title: fullTitle,
+                    entryKey,
+                    typeCode,
+                    isDateQuestion,
+                    isRequired,
+                    options,
+                    mappedRole
+                });
+            });
+
+            return results;
+        }
+
+        function extractFieldsFromFbPublicLoadData(rawSource) {
+            if (!rawSource || typeof rawSource !== 'string') return [];
+
+            let jsonStr = null;
+            const markerMatch = rawSource.match(/(?:\bFB_PUBLIC_LOAD_DATA_|\[["']FB_PUBLIC_LOAD_DATA_["']\])\s*=\s*(?=\[)/);
+            if (markerMatch) {
+                jsonStr = extractBalancedArrayJson(rawSource, markerMatch.index + markerMatch[0].length);
+            } else if (rawSource.trim().startsWith('[')) {
+                jsonStr = extractBalancedArrayJson(rawSource.trim(), 0);
+            }
+
+            if (!jsonStr) return [];
+
+            const parsedData = JSON.parse(jsonStr);
+            const questionsContainer = parsedData && parsedData[1] && Array.isArray(parsedData[1][1])
+                ? parsedData[1][1]
+                : null;
+
+            if (!questionsContainer) return [];
+
+            const detected = [];
+            questionsContainer.forEach(qItem => {
+                detected.push(...parseQuestionItemArray(qItem));
+            });
+
+            return detected;
+        }
+
+        function extractFieldsFromDataParams(rawSource) {
+            if (!rawSource || typeof rawSource !== 'string') return [];
+
+            const detected = [];
+            const attrRegex = /data-params\s*=\s*(?:"([^"]*%\.@\.[^"]*)"|'([^']*%\.@\.[^']*)')/gi;
+            let match;
+
+            while ((match = attrRegex.exec(rawSource)) !== null) {
+                const rawAttr = match[1] ?? match[2] ?? '';
+                if (!rawAttr) continue;
+
+                const decoded = decodeHtmlEntities(rawAttr);
+                const markerIdx = decoded.indexOf('%.@.');
+                if (markerIdx < 0) continue;
+
+                const bracketStart = decoded.indexOf('[', markerIdx + 4);
+                if (bracketStart < 0) continue;
+
+                const jsonStr = extractBalancedArrayJson(decoded, bracketStart);
+                if (!jsonStr) continue;
+
+                try {
+                    const parsed = JSON.parse(jsonStr);
+                    if (!Array.isArray(parsed)) continue;
+                    const qItem = Array.isArray(parsed[0]) && typeof parsed[0][1] === 'string' ? parsed[0] : parsed;
+                    detected.push(...parseQuestionItemArray(qItem));
+                } catch {
+                    // Skip malformed data-params attributes on non-question elements
+                }
+            }
+
+            return detected;
+        }
+
+        function extractFieldsFromGoogleFormHtml(rawSource) {
+            if (!rawSource || typeof rawSource !== 'string' || !rawSource.trim()) {
+                throw new Error('المحتوى فارغ');
+            }
+
+            let fbFields = [];
+            try {
+                fbFields = extractFieldsFromFbPublicLoadData(rawSource);
+            } catch {
+                fbFields = [];
+            }
+
+            let dpFields = [];
+            try {
+                dpFields = extractFieldsFromDataParams(rawSource);
+            } catch {
+                dpFields = [];
+            }
+
+            const mergedByEntry = new Map();
+            const mergeField = field => {
+                const existing = mergedByEntry.get(field.entryKey);
+                if (!existing) {
+                    mergedByEntry.set(field.entryKey, { ...field });
+                    return;
+                }
+                mergedByEntry.set(field.entryKey, {
+                    ...existing,
+                    title: existing.title && !existing.title.startsWith('سؤال (entry.') ? existing.title : field.title,
+                    typeCode: existing.typeCode ?? field.typeCode,
+                    isDateQuestion: Boolean(existing.isDateQuestion || field.isDateQuestion),
+                    isRequired: Boolean(existing.isRequired || field.isRequired),
+                    options: (existing.options?.length >= (field.options?.length || 0)) ? existing.options : field.options,
+                    mappedRole: existing.mappedRole || field.mappedRole
+                });
+            };
+
+            fbFields.forEach(mergeField);
+            dpFields.forEach(mergeField);
+
+            const detected = [...mergedByEntry.values()];
+            if (detected.length === 0) {
+                throw new Error('لم يتم العثور على حقول صالحة داخل نموذج جوجل.');
+            }
+            return detected;
+        }
+
+        const CORS_PROXY_WAVES = [
+            // Wave 1: Race the fastest reliable CORS proxies concurrently
+            [
+                { name: 'corsproxy.io', buildUrl: url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`, unwrap: text => text },
+                { name: 'codetabs', buildUrl: url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`, unwrap: text => text },
+                { name: 'allorigins-raw', buildUrl: url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, unwrap: text => text }
+            ],
+            // Wave 2: Secondary fallbacks if Wave 1 is blocked or rate-limited
+            [
+                {
+                    name: 'allorigins-json',
+                    buildUrl: url => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
+                    unwrap: text => {
+                        const parsed = JSON.parse(text);
+                        if (!parsed || typeof parsed.contents !== 'string') throw new Error('Invalid proxy payload');
+                        return parsed.contents;
+                    }
+                },
+                { name: 'corsproxy-alt', buildUrl: url => `https://corsproxy.io/?${encodeURIComponent(url)}`, unwrap: text => text },
+                { name: 'thingproxy', buildUrl: url => `https://thingproxy.freeboard.io/fetch/${url}`, unwrap: text => text }
+            ]
+        ];
+
+        async function fetchGoogleFormFieldsViaProxies(viewUrl) {
+            const errors = [];
+
+            for (const wave of CORS_PROXY_WAVES) {
+                const waveController = new AbortController();
+                const waveTimeoutId = setTimeout(() => waveController.abort(), 12000);
+                const attempts = wave.map(async proxy => {
+                    try {
+                        const response = await fetch(proxy.buildUrl(viewUrl), { signal: waveController.signal });
+                        if (!response.ok) throw new Error(`${proxy.name}: HTTP ${response.status}`);
+                        const rawText = await response.text();
+                        const htmlText = proxy.unwrap(rawText);
+                        const detectedFields = extractFieldsFromGoogleFormHtml(htmlText);
+                        waveController.abort(); // Cancel slower sibling requests once a valid parse wins
+                        return { detectedFields, proxyName: proxy.name };
+                    } catch (err) {
+                        errors.push(`${proxy.name}: ${err?.message || err}`);
+                        throw err;
+                    }
+                });
+
+                try {
+                    return await Promise.any(attempts);
+                } catch {
+                    // Proceed to next fallback wave
+                } finally {
+                    clearTimeout(waveTimeoutId);
+                }
+            }
+
+            throw new Error(`تعذر جلب النموذج عبر جميع الخوادم الوسيطة (${errors.slice(0, 3).join(' | ')})`);
+        }
+
+        function applyDetectedFieldsToSettings(detectedFields) {
+            if (!Array.isArray(detectedFields) || detectedFields.length === 0) return;
+
+            const availableEntries = new Set(detectedFields.map(field => field.entryKey));
+            const extraFieldValues = Object.fromEntries(
+                Object.entries(formSettings.extraFieldValues).filter(([entryKey]) => availableEntries.has(entryKey))
+            );
+            const requiredEntryKeys = detectedFields.filter(field => field.isRequired).map(field => field.entryKey);
+            const updatedSettings = {
+                ...formSettings,
+                detectedFields,
+                extraFieldValues,
+                unmappedEntryKeys: [],
+                requiredEntryKeys,
+                sourceColumnsByEntry: {}
+            };
+
+            // Reset and auto-map standard roles silently from detected form questions.
+            STANDARD_FIELD_DEFS.forEach(def => {
+                updatedSettings[def.settingKey] = '';
+            });
+            const assignedRoles = new Set();
+            const assignedEntries = new Set();
+            detectedFields.forEach(field => {
+                const definition = STANDARD_FIELD_DEFS.find(def => def.key === field.mappedRole);
+                if (!definition || assignedRoles.has(definition.key) || assignedEntries.has(field.entryKey)) return;
+
+                updatedSettings[definition.settingKey] = field.entryKey;
+                assignedRoles.add(definition.key);
+                assignedEntries.add(field.entryKey);
+                if (definition.key === 'birthDate') updatedSettings.splitDate = Boolean(field.isDateQuestion);
+            });
+
+            formSettings = updatedSettings;
+            saveSettingsToStorage();
+
+            syncSetupBarInputs();
+            updateFooterSummary();
+            renderRecords();
+        }
+
+        function getExtraFormFields(settings) {
+            const usedEntries = new Set(STANDARD_FIELD_DEFS.map(def => normalizeEntryKey(settings[def.settingKey])));
+            return settings.detectedFields.filter(field => {
+                const entryKey = normalizeEntryKey(field.entryKey);
+                if (!entryKey || entryKey !== field.entryKey || usedEntries.has(entryKey)) return false;
+                usedEntries.add(entryKey);
+                return true;
+            });
+        }
+
+        async function autoDetectGoogleForm(manualTrigger = false) {
+            handleFormUrlChange();
+            const settingsAtStart = formSettings;
+            const { viewUrl } = getResolvedFormEndpoints();
+            if (!viewUrl) {
+                if (manualTrigger) {
+                    showToast('أدخل الرابط الكامل لنموذج جوجل المنتهي بـ /viewform أو /formResponse.', 'warning');
+                }
+                return;
+            }
+
+            const btn = document.getElementById('btn-auto-detect');
+            const icon = document.getElementById('auto-detect-icon');
+            const label = document.getElementById('auto-detect-label');
+
+            isAutoDetecting = true;
+            updateSetupStepUI();
+            if (btn) btn.disabled = true;
+            if (icon) icon.className = 'ph ph-spinner animate-spin text-base';
+            if (label) label.textContent = 'جاري الكشف...';
+
+            try {
+                const { detectedFields } = await fetchGoogleFormFieldsViaProxies(viewUrl);
+                if (settingsAtStart.formUrl !== formSettings.formUrl) return;
+
+                lastDetectedViewUrl = viewUrl;
+                document.getElementById('html-fallback-wrapper')?.classList.add('hidden');
+                applyDetectedFieldsToSettings(detectedFields);
+                showToast(`تم اكتشاف ${detectedFields.length} حقل وربطها تلقائياً!`, 'success');
+            } catch (err) {
+                if (settingsAtStart.formUrl !== formSettings.formUrl) return;
+                console.warn('Auto-detect fetch failed across all proxies:', err);
+                document.getElementById('html-fallback-wrapper')?.classList.remove('hidden');
+                if (manualTrigger) {
+                    showToast('تعذر الجلب التلقائي (تأكد أن النموذج عام وليس مقيداً بتسجيل الدخول). يمكنك لصق مصدر الصفحة أدناه.', 'warning');
+                }
+            } finally {
+                isAutoDetecting = false;
+                if (btn) btn.disabled = false;
+                if (icon) icon.className = 'ph ph-sparkle text-base';
+                if (label) label.textContent = 'كشف';
+                updateSetupStepUI();
+            }
+        }
+
+        function parseHtmlSourceFallback() {
+            const htmlEl = document.getElementById('cfg-html-source');
+            const htmlText = htmlEl ? htmlEl.value.trim() : '';
+            if (!htmlText) {
+                showToast('يرجى لصق كود HTML أو FB_PUBLIC_LOAD_DATA_ أولاً.', 'warning');
+                return;
+            }
+
+            try {
+                const detectedFields = extractFieldsFromGoogleFormHtml(htmlText);
+                if (detectedFields.length === 0) {
+                    showToast('لم يتم العثور على حقول صالحة داخل الكود الملصق.', 'warning');
+                    return;
+                }
+                lastDetectedViewUrl = getResolvedFormEndpoints().viewUrl;
+                applyDetectedFieldsToSettings(detectedFields);
+                if (htmlEl) htmlEl.value = '';
+                document.getElementById('html-fallback-wrapper')?.classList.add('hidden');
+                showToast(`تم استخراج ${detectedFields.length} حقل وربطها تلقائياً!`, 'success');
+            } catch (err) {
+                console.error('Manual HTML parse error:', err);
+                showToast(err.message || 'تعذر استخراج الحقول من الكود الملصق.', 'error');
+            }
+        }
+
+        function updateFooterSummary() {
+            const { actionUrl } = getResolvedFormEndpoints();
+            const formIdMatch = actionUrl.match(/\/forms\/d\/(?:e\/)?([^/]+)/);
+            const displayEndpoint = formIdMatch ? formIdMatch[1] : 'لم يُربط نموذج بعد';
+
+            const footerFormIdEl = document.getElementById('footer-form-id');
+            if (footerFormIdEl) {
+                footerFormIdEl.textContent = displayEndpoint;
+                footerFormIdEl.title = actionUrl;
+            }
+
+            const badgesEl = document.getElementById('footer-field-badges');
+            if (badgesEl) {
+                const fields = formSettings.detectedFields || [];
+                const badges = fields.map(field => {
+                    const def = STANDARD_FIELD_DEFS.find(d => formSettings[d.settingKey] === field.entryKey);
+                    const badgeClass = def?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200';
+                    return `<span class="${badgeClass} border px-2 py-0.5 rounded">${escapeHtml(field.title)}</span>`;
+                });
+                badgesEl.innerHTML = badges.join('');
+            }
+        }
+
+        function saveRecordsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+            } catch (e) {
+                console.warn('Could not save records to localStorage:', e);
+            }
+        }
+
+        function loadRecordsFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        records = parsed
+                            .filter(record => record && /^rec_[A-Za-z0-9_]+$/.test(record.id)
+                                && ['name', 'idNumber', 'birthdate'].every(key => typeof record[key] === 'string'))
+                            .map(record => record.status === 'sending' ? { ...record, status: 'pending' } : record);
+                    }
+                }
+            } catch (e) {
+                console.warn('Could not load records from localStorage:', e);
+            }
+        }
+
+        // ==========================================
+        // Validation, Normalization & Date Parsing Helpers
+        // ==========================================
+        function normalizeDigits(str) {
+            if (str === undefined || str === null) return '';
+            const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+            const easternArabic = '۰۱۲۳۴۵۶۷۸۹';
+            return String(str).replace(/[٠-٩۰-۹]/g, d => {
+                const idx1 = arabicIndic.indexOf(d);
+                if (idx1 > -1) return String(idx1);
+                const idx2 = easternArabic.indexOf(d);
+                if (idx2 > -1) return String(idx2);
+                return d;
+            });
+        }
+
+        // Checks that the name contains at least 2 Arabic or English words (and isn't just a header label)
+        function isValidArabicFullName(rawName) {
+            if (!rawName || typeof rawName !== 'string') return false;
+            const cleaned = rawName.trim().replace(/\s+/g, ' ');
+            const nameWords = cleaned
+                .split(' ')
+                .filter(word => /^[A-Za-z\u0621-\u064A\u0671-\u06D3\u0640]{2,}$/.test(word));
+
+            if (nameWords.length < 2) return false;
+
+            const headerBlocklist = [
+                'الاسم الكامل',
+                'الاسم الرباعي',
+                'اسم المستفيد',
+                'تاريخ الميلاد',
+                'تاريخ الولادة',
+                'رقم الهوية',
+                'رقم الجوال',
+                'رقم الهاتف',
+                'رقم الموبايل',
+                'full name',
+                'date of birth',
+                'id number',
+                'phone number'
+            ];
+            const normalizedTitle = cleaned.toLowerCase().replace(/[أإآ]/g, 'ا');
+            if (headerBlocklist.some(h => normalizedTitle === h.replace(/[أإآ]/g, 'ا'))) {
+                return false;
+            }
+
+            return true;
+        }
+
+        // Extracts a valid ID number (e.g., 7-12 digits, avoiding date strings and 05x mobile numbers)
+        function extractValidIdNumber(rawIdVal) {
+            if (rawIdVal === undefined || rawIdVal === null) return '';
+            const normalized = normalizeDigits(String(rawIdVal)).trim();
+            // Reject if it clearly looks like a date format
+            if (!/^\d[\d\s-]*$/.test(normalized)
+                || /^\d{4}-\d{1,2}-\d{1,2}$|^\d{1,2}-\d{1,2}-\d{4}$/.test(normalized)) {
+                return '';
+            }
+            const digitsOnly = normalized.replace(/\D/g, '');
+            // Ignore local mobile numbers starting with 05 (10 digits) so they aren't mistaken for IDs
+            if (/^05\d{8}$/.test(digitsOnly)) {
+                return '';
+            }
+            if (digitsOnly.length >= 6 && digitsOnly.length <= 15) {
+                return digitsOnly;
+            }
+            return '';
+        }
+
+        function formatDateParts(year, month, day) {
+            const y = parseInt(year, 10);
+            const m = parseInt(month, 10);
+            const d = parseInt(day, 10);
+
+            if (isNaN(y) || isNaN(m) || isNaN(d)) {
+                return { isValid: false, formatted: 'غير صالح', year: '', month: '', day: '' };
+            }
+            if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) {
+                return { isValid: false, formatted: 'غير صالح', year: '', month: '', day: '' };
+            }
+
+            // Verify calendar validity (e.g., reject Feb 30)
+            const checkDate = new Date(Date.UTC(y, m - 1, d));
+            if (
+                checkDate.getUTCFullYear() !== y ||
+                checkDate.getUTCMonth() !== m - 1 ||
+                checkDate.getUTCDate() !== d
+            ) {
+                return { isValid: false, formatted: 'غير صالح', year: '', month: '', day: '' };
+            }
+
+            const mm = String(m).padStart(2, '0');
+            const dd = String(d).padStart(2, '0');
+            return {
+                isValid: true,
+                formatted: `${y}-${mm}-${dd}`,
+                year: String(y),
+                month: mm,
+                day: dd
+            };
+        }
+
+        // Strictly accepts Date objects, Excel serial dates, YYYY-MM-DD, or DD/MM/YYYY
+        function normalizeDateToISO(rawInput) {
+            if (rawInput === undefined || rawInput === null || rawInput === '') {
+                return { isValid: false, formatted: 'غير صالح', year: '', month: '', day: '' };
+            }
+
+            // Handle JS Date object (from SheetJS cellDates: true)
+            if (rawInput instanceof Date && !isNaN(rawInput.getTime())) {
+                return formatDateParts(
+                    rawInput.getFullYear(),
+                    rawInput.getMonth() + 1,
+                    rawInput.getDate()
+                );
+            }
+
+            // Handle Excel serial date number (e.g., 1900-01-01 to 2100-01-01 -> ~1 to 73050)
+            // Must NOT confuse 9-digit ID numbers with serial dates
+            if (typeof rawInput === 'number' && rawInput >= 1 && rawInput <= 75000) {
+                const utcDays = Math.floor(rawInput - 25569);
+                const dateObj = new Date(utcDays * 86400 * 1000);
+                if (!isNaN(dateObj.getTime())) {
+                    return formatDateParts(
+                        dateObj.getUTCFullYear(),
+                        dateObj.getUTCMonth() + 1,
+                        dateObj.getUTCDate()
+                    );
+                }
+            }
+
+            const cleaned = normalizeDigits(String(rawInput)).trim();
+            if (!cleaned) {
+                return { isValid: false, formatted: 'غير صالح', year: '', month: '', day: '' };
+            }
+
+            // Strictly match YYYY-MM-DD (or YYYY/MM/DD with optional time)
+            const isoMatch = cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
+            if (isoMatch) {
+                return formatDateParts(isoMatch[1], isoMatch[2], isoMatch[3]);
+            }
+
+            // Strictly match DD/MM/YYYY (or DD-MM-YYYY)
+            const dmyMatch = cleaned.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+            if (dmyMatch) {
+                return formatDateParts(dmyMatch[3], dmyMatch[2], dmyMatch[1]);
+            }
+
+            return { isValid: false, formatted: cleaned || 'غير صالح', year: '', month: '', day: '' };
+        }
+
+        // ==========================================
+        // Multi-Table & Multi-Sheet Excel / CSV Parser
+        // ==========================================
+        const HEADER_ALIASES = {
+            name: ['fullname', 'full_name', 'name', 'الاسم الكامل', 'الاسم', 'الاسم الرباعي', 'الاسم الثلاثي', 'اسم المستفيد'],
+            birth: ['birthdate', 'birth_date', 'dob', 'dateofbirth', 'تاريخ الميلاد', 'الميلاد', 'تاريخ الولادة'],
+            id: ['idnumber', 'id_number', 'id', 'nationalid', 'رقم الهوية', 'الهوية', 'رقم الوثيقة'],
+            parentHeadId: ['parentHeadIdNumber', 'parent_head_id_number', 'parent-head-id-number', 'parent head id number',
+                'parent head id', 'رقم هوية رب الأسرة', 'هوية رب الأسرة', 'رقم هوية رب العائلة', 'رقم هوية المعيل'],
+            phone: ['phone', 'phonenumber', 'phone_number', 'mobile', 'mobilenumber', 'رقم الجوال', 'الجوال', 'رقم الهاتف', 'الهاتف', 'رقم الموبايل'],
+            mother: ['mothername', 'mother_name', 'mother', 'اسم الام', 'اسم الأم', 'الام', 'الأم', 'اسم الوالدة'],
+            address: ['detailedaddress', 'detailed_address', 'address', 'residence', 'العنوان', 'العنوان التفصيلي', 'السكن', 'مكان السكن', 'عنوان السكن'],
+            gender: ['gender', 'sex', 'الجنس', 'النوع'],
+            social: ['socialstatus', 'social_status', 'maritalstatus', 'marital_status', 'status', 'الحالة الاجتماعية', 'الحاله الاجتماعيه']
+        };
+
+        const HEADER_WORD_EQUIVALENTS = new Map([
+            ['جوال', 'هاتف'], ['موبايل', 'هاتف'], ['خلوي', 'هاتف'], ['تلفون', 'هاتف'], ['تليفون', 'هاتف'],
+            ['mobile', 'هاتف'], ['phone', 'هاتف'], ['telephone', 'هاتف'], ['cell', 'هاتف'],
+            ['ولاده', 'ميلاد'], ['birth', 'ميلاد'], ['dob', 'ميلاد'], ['date', 'تاريخ'],
+            ['والده', 'ام'], ['mother', 'ام'], ['mothers', 'ام'],
+            ['عايله', 'اسره'], ['family', 'اسره'], ['household', 'اسره'],
+            ['منتفع', 'مستفيد'], ['مستفيده', 'مستفيد'], ['beneficiary', 'مستفيد'], ['applicant', 'مستفيد'],
+            ['موقع', 'مكان'], ['موضع', 'مكان'], ['سكن', 'عنوان'], ['اقامه', 'عنوان'],
+            ['address', 'عنوان'], ['residence', 'عنوان'], ['home', 'عنوان'], ['detailed', 'تفصيلي'],
+            ['اعضاء', 'افراد'], ['اشخاص', 'افراد'], ['اجمالي', 'عدد'], ['members', 'افراد'], ['size', 'افراد'], ['count', 'عدد'],
+            ['مخيمات', 'مخيم'], ['camp', 'مخيم'],
+            ['full', 'كامل'], ['complete', 'كامل'], ['quad', 'رباعي'],
+            ['name', 'اسم'], ['number', 'رقم'], ['no', 'رقم'],
+            ['id', 'هويه'], ['identity', 'هويه'], ['national', 'وطني'], ['document', 'وثيقه'],
+            ['gender', 'جنس'], ['sex', 'جنس'], ['نوع', 'جنس'],
+            ['social', 'اجتماعيه'], ['marital', 'اجتماعيه'], ['status', 'حاله'], ['وضع', 'حاله'],
+            ['email', 'بريد'], ['mail', 'بريد'], ['الكتروني', 'بريد'],
+            ['notes', 'ملاحظات'], ['note', 'ملاحظات'], ['comment', 'ملاحظات'], ['comments', 'ملاحظات'],
+            ['city', 'مدينه'], ['town', 'مدينه'], ['region', 'منطقه'], ['area', 'منطقه'], ['district', 'منطقه'],
+            ['age', 'عمر'], ['job', 'وظيفه'], ['occupation', 'وظيفه'], ['work', 'عمل'], ['head', 'رب']
+        ]);
+
+        function stringDiceSimilarity(a, b) {
+            if (!a || !b) return 0;
+            if (a === b) return 1;
+            if (a.length < 2 || b.length < 2) return 0;
+            const bigramsA = new Map();
+            for (let i = 0; i < a.length - 1; i++) {
+                const bg = a.slice(i, i + 2);
+                bigramsA.set(bg, (bigramsA.get(bg) || 0) + 1);
+            }
+            let hits = 0;
+            for (let i = 0; i < b.length - 1; i++) {
+                const bg = b.slice(i, i + 2);
+                const count = bigramsA.get(bg) || 0;
+                if (count > 0) {
+                    bigramsA.set(bg, count - 1);
+                    hits++;
+                }
+            }
+            return (2 * hits) / ((a.length - 1) + (b.length - 1));
+        }
+
+        function describeHeading(title) {
+            const text = normalizeArabicForMatch(normalizeDigits(String(title ?? '').normalize('NFKC'))
+                .replace(/[\u0640\u200B-\u200F\uFEFF]/g, '')
+                .replace(/([a-z])([A-Z])/g, '$1 $2')
+                .replace(/'s\b/gi, '')
+                .replace(/ٱ/g, 'ا')
+                .replace(/[ؤئ]/g, letter => letter === 'ؤ' ? 'و' : 'ي'))
+                .replace(/^(?:ما(?:\s+(?:هو|هي))?|ماهو|ماهي|ادخل|اكتب|حدد|اختر|يرجي (?:ادخال|تحديد|اختيار)|please\s+(?:enter|select|choose)|enter\s+(?:your\s+)?)\s+/, '')
+                .replace(/\s+(?:الذي|التي)\s+(?:تقيم|تسكن|تتواجد)\s+(?:فيه|فيها|به|بها)(?:\s+(?:حاليا|الان))?[؟?*:\s]*$/, '')
+                .replace(/(?:\s*[(（]?\s*(?:اختياري|ان وجد|اجباري|optional|required)\s*[)）]?\s*)[؟?*:\s]*$/, '');
+            const words = text.match(/[\p{L}\p{N}]+/gu) || [];
+            const bareWords = words.map(word => {
+                if (/^[a-z]+$/.test(word) && word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) {
+                    return word.slice(0, -1);
+                }
+                return word.replace(/^(?:لل|ال)(?=.{2})/, '').replace(/^ل(?=اسم$|رقم$)/, '');
+            });
+            const valueType = (bareWords.includes('رقم') || bareWords.includes('number') || bareWords.includes('no')) ? 'number'
+                : (bareWords.includes('اسم') || bareWords.includes('name')) ? 'name' : '';
+            const keywords = bareWords.filter(word => !['اسم', 'رقم', 'ال', 'ل', 'في', 'name', 'number', 'of', 'the', 'your'].includes(word));
+            const meaning = keywords.map(word => HEADER_WORD_EQUIVALENTS.get(word) || word);
+            const meaningTokens = [...new Set(meaning)];
+            const sorted = meaning.slice().sort().join(' ');
+            const withoutPrefix = meaning.map(word => word.replace(/^ل(?=.{4})/, '')).sort().join(' ');
+            const withoutCurrent = meaning.filter(word => word !== 'حالي' && word !== 'حاليه' && word !== 'current').sort().join(' ');
+            const role = classifyQuestionTitle(words.join(' '));
+            return { exact: words.join(' '), keywords: keywords.join(' '), meaning: meaning.join(' '),
+                meaningTokens, sorted, withoutPrefix, withoutCurrent, valueType, role };
+        }
+
+        function headingScore(question, column) {
+            if (question.exact && question.exact === column.exact) return 5;
+            if (!question.meaning && !question.role) return 0;
+            if (question.valueType && column.valueType && question.valueType !== column.valueType) return 0;
+            if (question.keywords && question.keywords === column.keywords) return 4;
+            if (question.meaning && question.meaning === column.meaning) return 3;
+            if (question.sorted && question.sorted === column.sorted) return 2;
+            if (question.withoutPrefix === column.withoutPrefix
+                || (question.withoutCurrent && question.withoutCurrent === column.withoutCurrent)) return 1.5;
+            if (question.role && column.role && question.role === column.role) return 1.25;
+
+            // Fuzzy token overlap + Dice fallback for partial Arabic/English title matches
+            const qTokens = question.meaningTokens || [];
+            const cTokens = column.meaningTokens || [];
+            if (qTokens.length && cTokens.length) {
+                let bestTokenSum = 0;
+                qTokens.forEach(qt => {
+                    let best = 0;
+                    cTokens.forEach(ct => {
+                        const sim = qt === ct ? 1 : stringDiceSimilarity(qt, ct);
+                        if (sim > best) best = sim;
+                    });
+                    if (best >= 0.72) bestTokenSum += best;
+                });
+                const coverage = bestTokenSum / Math.max(qTokens.length, cTokens.length);
+                if (coverage >= 0.5) return Number((0.5 + coverage * 0.45).toFixed(2));
+            }
+            return 0;
+        }
+
+        function getRecordSourceFields(record) {
+            return record.rawColumns
+                ? Object.entries(record.rawColumns).flatMap(([title, value]) =>
+                    (Array.isArray(value) ? value : [value]).map(cell => ({ title, value: cell })))
+                : record.sourceFields || [];
+        }
+
+        function getSourceColumnKeys(fields) {
+            const occurrences = new Map();
+            return fields.map(({ title }) => {
+                const index = occurrences.get(title) || 0;
+                occurrences.set(title, index + 1);
+                return JSON.stringify([title, index]);
+            });
+        }
+
+        function getAvailableSourceColumns() {
+            const columns = new Map();
+            records.forEach(record => {
+                const fields = getRecordSourceFields(record);
+                const keys = getSourceColumnKeys(fields);
+                const occurrences = new Map();
+                fields.forEach(({ title }, index) => {
+                    const count = (occurrences.get(title) || 0) + 1;
+                    columns.set(keys[index], count > 1 ? `${title} (${count})` : title);
+                    occurrences.set(title, count);
+                });
+            });
+            return columns;
+        }
+
+        function createSourceValueReader(settings = formSettings) {
+            const schemas = new Map();
+            return record => {
+                const fields = getRecordSourceFields(record);
+                if (!fields.length) return () => undefined;
+                const key = JSON.stringify(fields.map(field => field.title));
+                if (!schemas.has(key)) {
+                    schemas.set(key, { headings: fields.map(field => describeHeading(field.title)), matches: new Map(),
+                        byKey: new Map(getSourceColumnKeys(fields).map((columnKey, index) => [columnKey, index])) });
+                }
+                const { headings, matches, byKey } = schemas.get(key);
+                return (title, entryKey, property = 'value') => {
+                    const selectedColumn = settings.sourceColumnsByEntry[entryKey];
+                    if (selectedColumn) return fields[byKey.get(selectedColumn)]?.[property];
+                    if (!matches.has(title)) {
+                        const question = describeHeading(title);
+                        let bestScore = 0;
+                        let bestIndex = -1;
+                        headings.forEach((heading, index) => {
+                            const score = fields[index].title === title ? 6 : headingScore(question, heading);
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestIndex = index;
+                            } else if (score && score === bestScore) {
+                                bestIndex = -1;
+                            }
+                        });
+                        matches.set(title, bestScore && bestIndex < 0 ? null : bestIndex);
+                    }
+                    const match = matches.get(title);
+                    return match === null ? null : fields[match]?.[property];
+                };
+            };
+        }
+
+        function matchHeaderRole(cellVal) {
+            if (cellVal === undefined || cellVal === null) return null;
+            const title = String(cellVal).normalize('NFKC').replace(/[\u0640\u200B-\u200F\uFEFF]/g, '');
+            const norm = normalizeArabicForMatch(title);
+            if (!norm) return null;
+
+            for (const [role, aliases] of Object.entries(HEADER_ALIASES)) {
+                if (aliases.some(alias => norm === normalizeArabicForMatch(alias))) {
+                    return role;
+                }
+            }
+            const standard = classifyQuestionTitle(describeHeading(title).exact);
+            return { fullName: 'name', birthDate: 'birth', idNumber: 'id', phoneNumber: 'phone',
+                motherName: 'mother', detailedAddress: 'address', gender: 'gender', socialStatus: 'social' }[standard] || null;
+        }
+
+        function detectHeaderMap(cells, isFirstHeader = false) {
+            const columns = {};
+            cells.forEach((cell, index) => {
+                const role = matchHeaderRole(cell);
+                if (role && columns[role] === undefined) columns[role] = index;
+            });
+            return isFirstHeader || columns.parentHeadId !== undefined || Object.keys(columns).length >= 2 ? columns : null;
+        }
+
+        function hasWorkbookCells(row) {
+            return Array.isArray(row) && row.some(cell => cell != null && String(cell).trim() !== '');
+        }
+
+        function findWorkbookHeader(rows) {
+            const questions = formSettings.detectedFields.map(field => describeHeading(field.title));
+            let bestIndex = -1;
+            let bestScore = 0;
+            for (let index = 0; index < Math.min(rows.length, 5); index++) {
+                if (!hasWorkbookCells(rows[index])) continue;
+                const columns = detectHeaderMap(rows[index], true);
+                if (columns.name !== undefined && columns.id !== undefined) return index;
+                const knownColumns = Object.keys(columns).length;
+                const formMatches = rows[index].filter(cell => {
+                    if (typeof cell !== 'string' || !cell.trim()) return false;
+                    const heading = describeHeading(cell);
+                    return questions.some(question => headingScore(question, heading) >= 3);
+                }).length;
+                const score = knownColumns + 2 * formMatches;
+                if ((knownColumns >= 2 || formMatches > 0) && score > bestScore) {
+                    bestIndex = index;
+                    bestScore = score;
+                }
+            }
+            return bestIndex < 0 ? rows.findIndex(hasWorkbookCells) : bestIndex;
+        }
+
+        function getWorkbookHeaders(row) {
+            return row.flatMap((cell, index) => {
+                const title = String(cell ?? '').trim();
+                if (!title) return [];
+                const heading = describeHeading(title).exact;
+                const isPhone = matchHeaderRole(title) === 'phone'
+                    || /(?:^| )رقم (?:ال)?(?:هاتف|جوال|موبايل|تلفون|تليفون|خلوي)(?: |$)/.test(heading)
+                    || /\b(?:phone|mobile|telephone) number\b/.test(heading);
+                return [{ title, index, isPhone }];
+            });
+        }
+
+        function readWorkbookPhone(value, displayed) {
+            if (value == null) return '';
+            if (typeof value === 'string') return value;
+            const text = String(value);
+            if (!Number.isSafeInteger(value) || value < 0) return text;
+
+            // A custom Excel format can retain zeros absent from the stored number.
+            const formatted = normalizeDigits(displayed).trim();
+            const formattedDigits = formatted.replace(/\D/g, '');
+            if (/^[+\d(][\d\s()-]*$/.test(formatted) && formattedDigits.startsWith('0')
+                && formattedDigits.replace(/^0+(?=\d)/, '') === text) {
+                return String(displayed).trim();
+            }
+            // Numeric local mobiles lose the zero from their known 05 prefix.
+            return /^5\d{8}$/.test(text) ? '0' + text : text;
+        }
+
+        function readRawColumns(row, headers, birthColumn) {
+            const columns = new Map();
+            headers.forEach(({ title, index, isPhone }) => {
+                const cell = row[index];
+                const isDateCell = cell instanceof Date || (index === birthColumn && typeof cell === 'number');
+                const date = isDateCell ? normalizeDateToISO(cell) : null;
+                const value = date?.isValid ? date.formatted : isPhone ? String(cell ?? '') : String(cell ?? '').trim();
+                // Preserve duplicate titles as separate values so the matcher can flag ambiguity.
+                columns.set(title, columns.has(title) ? [].concat(columns.get(title), value) : value);
+            });
+            return Object.fromEntries(columns);
+        }
+
+        function rawColumnHasValue(value) {
+            return (Array.isArray(value) ? value : [value]).some(cell => String(cell ?? '').trim() !== '');
+        }
+
+        function mergeRawColumns(record, imported, keepFilled = false) {
+            const current = new Map();
+            getRecordSourceFields(record).forEach(({ title, value }) => {
+                current.set(title, current.has(title) ? [].concat(current.get(title), value) : value);
+            });
+            Object.entries(imported).forEach(([title, value]) => {
+                if (!keepFilled || rawColumnHasValue(value) || !rawColumnHasValue(current.get(title))) {
+                    current.set(title, value);
+                }
+            });
+            record.rawColumns = Object.fromEntries(current);
+            delete record.sourceFields;
+        }
+
+        function householdIdKey(value) {
+            const normalized = normalizeDigits(value).trim();
+            if (!/^\d[\d\s-]*$/.test(normalized)) return '';
+            return normalized.replace(/\D/g, '').replace(/^0+/, '');
+        }
+
+        function extractRecordFromCells(cells, colMap) {
+            const candidateName = colMap?.name !== undefined ? String(cells[colMap.name] ?? '').trim().replace(/\s+/g, ' ') : '';
+            const parsedDate = colMap?.birth !== undefined ? normalizeDateToISO(cells[colMap.birth]) : { isValid: false, formatted: '', year: '', month: '', day: '' };
+            const rawId = colMap?.id !== undefined ? extractValidIdNumber(cells[colMap.id]) : '';
+
+            return {
+                name: candidateName,
+                parsedDate,
+                idNumber: rawId || 'غير متوفر',
+                hasId: Boolean(rawId),
+                phoneNumber: colMap?.phone !== undefined ? String(cells[colMap.phone] ?? '') : '',
+                motherName: colMap?.mother !== undefined ? String(cells[colMap.mother] ?? '').trim().replace(/\s+/g, ' ') : '',
+                detailedAddress: colMap?.address !== undefined ? String(cells[colMap.address] ?? '').trim().replace(/\s+/g, ' ') : '',
+                gender: colMap?.gender !== undefined ? String(cells[colMap.gender] ?? '').trim() : '',
+                socialStatus: colMap?.social !== undefined ? String(cells[colMap.social] ?? '').trim() : ''
+            };
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            if (typeof XLSX === 'undefined') {
+                showToast('مكتبة قراءة ملفات Excel قيد التحميل، يرجى المحاولة مرة أخرى.', 'error');
+                event.target.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array', cellDates: true, raw: true });
+
+                    let addedCount = 0;
+                    let duplicateCount = 0;
+                    let skippedCount = 0;
+                    const existingById = new Map(records.filter(r => r.idNumber && r.idNumber !== 'غير متوفر')
+                        .map(record => [record.idNumber, record]));
+                    const existingByNameBirth = new Map(records.filter(r => r.name && r.birthdate)
+                        .map(record => [`${record.name}|${record.birthdate}`, record]));
+                    const memberCountsByHead = new Map();
+                    const uploadedRows = [];
+                    const incompleteRows = [];
+                    const workbookRecords = new Set();
+
+                    // Scan all sheets in the workbook
+                    workbook.SheetNames.forEach(sheetName => {
+                        const worksheet = workbook.Sheets[sheetName];
+                        if (!worksheet) return;
+
+                        // Read as 2D matrix so stacked sub-tables (e.g., rows 1-35 and rows 38-58) are both scanned cleanly
+                        const rowsMatrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', blankrows: true });
+                        const headerIndex = findWorkbookHeader(rowsMatrix);
+                        if (headerIndex < 0) return;
+                        const sheetStart = worksheet['!ref'] && XLSX.utils.decode_range(worksheet['!ref']).s;
+
+                        let currentColMap = detectHeaderMap(rowsMatrix[headerIndex], true);
+                        let sourceHeaders = getWorkbookHeaders(rowsMatrix[headerIndex]);
+                        let afterBlankRow = false;
+
+                        rowsMatrix.slice(headerIndex + 1).forEach((rowCells, rowOffset) => {
+                            if (!hasWorkbookCells(rowCells)) {
+                                afterBlankRow = true;
+                                return;
+                            }
+
+                            const detectedMap = afterBlankRow ? detectHeaderMap(rowCells) : null;
+                            afterBlankRow = false;
+                            if (detectedMap) {
+                                currentColMap = detectedMap;
+                                sourceHeaders = getWorkbookHeaders(rowCells);
+                                return;
+                            }
+
+                            sourceHeaders.forEach(({ index, isPhone }) => {
+                                if (!isPhone) return;
+                                const address = sheetStart && XLSX.utils.encode_cell({
+                                    r: sheetStart.r + headerIndex + 1 + rowOffset,
+                                    c: sheetStart.c + index
+                                });
+                                rowCells[index] = readWorkbookPhone(rowCells[index], address ? worksheet[address]?.w : undefined);
+                            });
+
+                            const hasParentColumn = currentColMap?.parentHeadId !== undefined;
+                            const parentId = householdIdKey(rowCells[currentColMap?.parentHeadId]);
+                            const extracted = extractRecordFromCells(rowCells, currentColMap);
+                            const ownId = householdIdKey(rowCells[currentColMap?.id] || extracted?.idNumber);
+
+                            // Count source rows even if their personal record cannot be imported.
+                            if (parentId && parentId !== ownId) {
+                                memberCountsByHead.set(parentId, (memberCountsByHead.get(parentId) || 0) + 1);
+                            }
+                            const onlyHouseholdReference = hasParentColumn && currentColMap?.id === undefined
+                                && sourceHeaders.every(({ index }) => index === currentColMap.parentHeadId || index === currentColMap.name);
+                            const hasNamedValue = sourceHeaders.some(({ index }) => String(rowCells[index] ?? '').trim() !== '');
+                            if (onlyHouseholdReference || !hasNamedValue) {
+                                skippedCount++;
+                                return;
+                            }
+
+                            const rawColumns = readRawColumns(rowCells, sourceHeaders, currentColMap?.birth);
+                            uploadedRows.push({ extracted, ownId, parentId, hasParentColumn, rawColumns });
+                        });
+                    });
+
+                    // Resolve family sizes after scanning every sheet and before deduplicating records.
+                    uploadedRows.forEach(({ extracted, ownId, parentId, hasParentColumn, rawColumns }) => {
+                        const dependentCount = memberCountsByHead.get(ownId);
+                        const isHead = extracted.hasId && ownId
+                            && (dependentCount !== undefined || (hasParentColumn && (!parentId || parentId === ownId)));
+                        const familyMembers = isHead ? (dependentCount || 0) + 1 : undefined;
+                        const nameBirthKey = extracted.name && extracted.parsedDate.isValid
+                            ? `${extracted.name}|${extracted.parsedDate.formatted}` : '';
+                        const nameMatch = existingByNameBirth.get(nameBirthKey);
+                        const canUpdateNameMatch = nameMatch && (!extracted.hasId || nameMatch.idNumber === 'غير متوفر');
+                        const existing = existingById.get(extracted.idNumber) || (canUpdateNameMatch ? nameMatch : undefined);
+                        if (existing || nameMatch) {
+                            if (existing && (familyMembers !== undefined || hasParentColumn)) {
+                                existing.familyMembers = familyMembers;
+                            }
+                            if (existing) {
+                                mergeRawColumns(existing, rawColumns, workbookRecords.has(existing));
+                                if (extracted.phoneNumber.trim()) existing.phoneNumber = extracted.phoneNumber;
+                                workbookRecords.add(existing);
+                            }
+                            duplicateCount++;
+                            return;
+                        }
+
+                        const isValid = true;
+                        const record = {
+                            id: 'rec_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+                            name: extracted.name,
+                            birthdate: extracted.parsedDate.isValid ? extracted.parsedDate.formatted : '',
+                            year: extracted.parsedDate.year,
+                            month: extracted.parsedDate.month,
+                            day: extracted.parsedDate.day,
+                            idNumber: extracted.idNumber,
+                            phoneNumber: extracted.phoneNumber || '',
+                            motherName: extracted.motherName || '',
+                            detailedAddress: extracted.detailedAddress || '',
+                            gender: extracted.gender || '',
+                            socialStatus: extracted.socialStatus || '',
+                            familyMembers,
+                            rawColumns,
+                            isValid,
+                            status: isValid ? 'pending' : 'error',
+                            selected: isValid
+                        };
+                        records.push(record);
+                        workbookRecords.add(record);
+                        if (extracted.hasId) existingById.set(extracted.idNumber, record);
+                        if (nameBirthKey) existingByNameBirth.set(nameBirthKey, record);
+                        addedCount++;
+                    });
+
+                    incompleteRows.forEach(({ idNumber, rawColumns }) => {
+                        const existing = existingById.get(idNumber);
+                        if (!existing) return;
+                        const missing = Object.fromEntries(Object.entries(rawColumns).filter(([title, value]) =>
+                            rawColumnHasValue(value)
+                            && (!Object.hasOwn(existing.rawColumns || {}, title) || !rawColumnHasValue(existing.rawColumns[title]))
+                        ));
+                        if (Object.keys(missing).length) mergeRawColumns(existing, missing, true);
+                    });
+
+                    saveRecordsToStorage();
+                    updateSetupStepUI();
+                    renderRecords();
+                    updateStats();
+
+                    const sheetsCount = workbook.SheetNames.length;
+                    if (addedCount > 0) {
+                        const extraNotes = [];
+                        if (duplicateCount > 0) extraNotes.push(`تجاهل ${duplicateCount} مكرر`);
+                        if (skippedCount > 0) extraNotes.push(`تخطي ${skippedCount} صف غير مكتمل`);
+                        const notesStr = extraNotes.length > 0 ? ` (${extraNotes.join('، ')})` : '';
+                        showToast(`تم استيراد ${addedCount} سجل صالح من ${sheetsCount} ورقة عمل${notesStr}.`, 'success');
+                    } else if (duplicateCount > 0) {
+                        showToast(`جميع السجلات الصالحة (${duplicateCount}) موجودة مسبقاً في القائمة.`, 'warning');
+                    } else {
+                        showToast('لم يتم العثور على صفوف تحتوي على بيانات صالحة في الملف.', 'warning');
+                    }
+                } catch (err) {
+                    console.error('Excel/CSV parse error:', err);
+                    showToast('حدث خطأ أثناء قراءة الملف. تأكد من سلامة صيغة Excel أو CSV.', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+
+            reader.onerror = function() {
+                showToast('تعذر قراءة الملف من الجهاز.', 'error');
+                event.target.value = '';
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // ==========================================
+        // Submission Logic (Direct & Pre-filled)
+        // ==========================================
+        function getSubmissionConfig() {
+            const { actionUrl } = getResolvedFormEndpoints();
+            if (!actionUrl) {
+                showToast('الصق رابط نموذج جوجل في الخطوة 1 أولاً.', 'error');
+                return null;
+            }
+            const standardFields = getConfiguredStandardFields(formSettings);
+            const entries = standardFields.map(field => field.entryKey);
+            const extraFields = getExtraFormFields(formSettings);
+            if ((!entries.length && !extraFields.length && !formSettings.requiredEntryKeys.length)
+                || new Set(entries).size !== entries.length) {
+                showToast('لم يتم اكتشاف حقول النموذج بعد. الصق رابط النموذج في الخطوة 1.', 'error');
+                return null;
+            }
+            return { actionUrl, settings: formSettings, standardFields, extraFields, readSource: createSourceValueReader() };
+        }
+
+        function getConfiguredStandardFields(settings) {
+            const questions = new Map(settings.detectedFields.map(field => [field.entryKey, field]));
+            return STANDARD_FIELD_DEFS.flatMap(def => {
+                const entryKey = normalizeEntryKey(settings[def.settingKey]);
+                return entryKey ? [{ ...def, entryKey, question: questions.get(entryKey),
+                    sourceColumn: settings.sourceColumnsByEntry[entryKey] }] : [];
+            });
+        }
+
+        function matchFieldOption(value, options) {
+            const raw = String(value ?? '').trim();
+            if (!raw || !Array.isArray(options) || options.length === 0) return raw;
+            const exact = options.find(opt => opt === raw);
+            if (exact) return exact;
+            const norm = normalizeArabicForMatch(raw);
+            return options.find(opt => normalizeArabicForMatch(opt) === norm) || raw;
+        }
+
+        function getRecordStandardValue(record, field, readValue) {
+            const value = record[field.recordKey || field.key];
+            const title = field.question?.title || field.labelAr;
+            const options = field.question?.options;
+            const sourceTitle = readValue(title, field.entryKey, 'title');
+            const parsedValue = !['غير صالح', 'غير متوفر', 'بدون اسم'].includes(value)
+                && hasResponseValue(value, title, sourceTitle, field.labelAr) ? value : '';
+            if (!field.sourceColumn && ((field.key === 'familyMembers' && parsedValue) || field.question?.mappedRole !== field.key)) {
+                return matchFieldOption(parsedValue, options);
+            }
+            const imported = readValue(title, field.entryKey);
+            if (imported === undefined) return field.sourceColumn ? '' : matchFieldOption(parsedValue, options);
+            if (!hasResponseValue(imported, title, sourceTitle, field.labelAr)) return '';
+            switch (field.key) {
+                case 'fullName': return String(imported).trim();
+                case 'idNumber': return extractValidIdNumber(imported) || String(imported).trim();
+                case 'phoneNumber': return imported;
+                case 'birthDate': {
+                    const date = normalizeDateToISO(imported);
+                    return date.isValid ? date.formatted : '';
+                }
+                case 'familyMembers': return /^\d+$/.test(normalizeDigits(imported)) ? normalizeDigits(imported) : '';
+                default: return matchFieldOption(imported, options);
+            }
+        }
+
+        function setSplitDate(params, entryKey, { year, month, day }) {
+            params.set(entryKey + '_year', String(parseInt(year, 10)));
+            params.set(entryKey + '_month', String(parseInt(month, 10)));
+            params.set(entryKey + '_day', String(parseInt(day, 10)));
+        }
+
+        function getRecordExtraValue(record, entryKey, settings, formKey, importedValue = '') {
+            const override = record.extraValuesByForm?.[formKey]?.[entryKey];
+            if (typeof override === 'string') return override;
+            if (importedValue) return importedValue;
+            const defaultValue = settings.extraFieldValues[entryKey];
+            return typeof defaultValue === 'string' ? defaultValue : '';
+        }
+
+        function hasResponseValue(value, ...headings) {
+            if (value == null || /^[\s\u200B-\u200F\u2060\uFEFF\p{Pd}\u2212]*$/u.test(String(value))) return false;
+            if (!headings.some(Boolean)) return true;
+            const response = describeHeading(value).exact;
+            return !headings.some(heading => {
+                if (!heading) return false;
+                const label = describeHeading(heading).exact;
+                return label && (response === label
+                    || (label.split(' ').length >= 3 && (' ' + response + ' ').includes(' ' + label + ' ')));
+            });
+        }
+
+        function readRecordExtraField(record, field, settings, formKey, readValue) {
+            const { title, entryKey, options } = field;
+            const value = getRecordExtraValue(record, entryKey, settings, formKey, readValue(title, entryKey));
+            if (!hasResponseValue(value, title, readValue(title, entryKey, 'title'))) return '';
+            return matchFieldOption(value, options);
+        }
+
+        function buildResponseParams(record, { actionUrl, settings, standardFields, extraFields, readSource }, splitDates) {
+            const params = new URLSearchParams();
+            const readValue = readSource(record);
+            standardFields.forEach(field => {
+                const value = getRecordStandardValue(record, field, readValue);
+                if (!hasResponseValue(value)) return;
+                if (field.key === 'birthDate' && splitDates && settings.splitDate) {
+                    const date = normalizeDateToISO(value);
+                    if (date.isValid) setSplitDate(params, field.entryKey, date);
+                } else {
+                    params.set(field.entryKey, value);
+                }
+            });
+            extraFields.forEach(field => {
+                const { entryKey, isDateQuestion } = field;
+                const value = readRecordExtraField(record, field, settings, actionUrl, readValue);
+                if (!hasResponseValue(value)) return;
+                const date = isDateQuestion ? normalizeDateToISO(value) : null;
+                if (date?.isValid && splitDates) {
+                    setSplitDate(params, entryKey, date);
+                } else {
+                    params.set(entryKey, date?.isValid ? date.formatted : value);
+                }
+            });
+            return params;
+        }
+
+        function getMissingRequiredEntries(params, requiredEntryKeys) {
+            const keys = new Set(requiredEntryKeys.map(normalizeEntryKey).filter(Boolean));
+            return new Set([...keys].filter(entryKey => {
+                const hasValue = params.getAll(entryKey).some(value => hasResponseValue(value));
+                const hasSplitDate = ['year', 'month', 'day'].every(part => hasResponseValue(params.get(entryKey + '_' + part)));
+                return !hasValue && !hasSplitDate;
+            }));
+        }
+
+        async function submitRecordToGoogleForm(record, config) {
+            if (!record.isValid || record.status === 'sending') return false;
+            const { actionUrl, settings } = config;
+
+            try {
+                const formData = buildResponseParams(record, config, true);
+                const missingEntries = getMissingRequiredEntries(formData, settings.requiredEntryKeys);
+
+                if (missingEntries.size || !formData.toString()) {
+                    const titles = new Map(settings.detectedFields.map(field => [field.entryKey, field.title]));
+                    const missingFields = [...missingEntries].map(entryKey => titles.get(entryKey) || entryKey);
+                    record.status = 'failed';
+                    record.submissionFailure = { reason: 'missing', fields: missingFields };
+                    if (!isBatchSending) {
+                        showToast(missingFields.length
+                            ? `بيانات ناقصة (${missingFields.join('، ')})`
+                            : 'لا توجد بيانات لهذا السجل في الحقول المربوطة بالنموذج.', 'warning');
+                    }
+                    return false;
+                }
+
+                record.status = 'sending';
+                renderRecords();
+                updateStats();
+                await fetch(actionUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body: formData,
+                    signal: AbortSignal.timeout(20000)
+                });
+
+                // A no-cors response is opaque, so delivery cannot be verified here.
+                record.status = 'sent';
+                record.selected = false;
+                delete record.submissionFailure;
+                return true;
+            } catch (error) {
+                console.error('Form submission error:', error);
+                record.status = 'failed';
+                record.submissionFailure = { reason: 'request' };
+                if (!isBatchSending) showToast('تعذر إكمال طلب الإرسال. راجع ردود النموذج قبل إعادة المحاولة.', 'error');
+                return false;
+            } finally {
+                saveRecordsToStorage();
+                renderRecords();
+                updateStats();
+            }
+        }
+
+        async function sendSingleRecord(id) {
+            const record = records.find(r => r.id === id);
+            if (isBatchSending || !record || !record.isValid || record.status === 'sending') return;
+            const config = getSubmissionConfig();
+            if (!config) return;
+
+            const success = await submitRecordToGoogleForm(record, config);
+            if (success) {
+                showToast('أُرسل الطلب. تحقق من الاستلام في صفحة ردود النموذج.', 'info');
+            }
+        }
+
+        function openPrefilledForm(id) {
+            const record = records.find(r => r.id === id);
+            if (!record) return;
+            const config = getSubmissionConfig();
+            if (!config) return;
+
+            const { viewUrl } = getResolvedFormEndpoints();
+            const params = buildResponseParams(record, config, false);
+
+            if (!params.toString()) {
+                showToast('لا توجد بيانات لهذا السجل في الحقول المربوطة بالنموذج.', 'warning');
+                return;
+            }
+            const prefilledUrl = `${viewUrl}?usp=pp_url&${params.toString()}`;
+            window.open(prefilledUrl, '_blank', 'noopener,noreferrer');
+        }
+
+        function getAllValidSendableRecords() {
+            return records.filter(record => record.isValid
+                && (record.status === 'pending' || record.status === 'failed'));
+        }
+
+        function getSelectedSendableRecords() {
+            return records.filter(record => record.selected && record.isValid
+                && (record.status === 'pending' || record.status === 'failed'));
+        }
+
+        function showBatchReport(sentCount, failedIds) {
+            lastBatchFailedIds = new Set(failedIds);
+            const hasFailures = lastBatchFailedIds.size > 0;
+            const filterOption = document.getElementById('last-batch-failed-filter');
+            filterOption.hidden = !hasFailures;
+            filterOption.disabled = !hasFailures;
+            document.getElementById('batch-report-sent').textContent = sentCount;
+            document.getElementById('batch-report-failed').textContent = lastBatchFailedIds.size;
+            document.getElementById('batch-report-filter').disabled = !hasFailures;
+            document.getElementById('batch-report').classList.remove('hidden');
+
+            const filter = document.getElementById('status-filter');
+            if (!hasFailures && filter.value === 'batch-failed') filter.value = 'all';
+            renderRecords();
+        }
+
+        function filterLastBatchFailures() {
+            if (!lastBatchFailedIds.size) return;
+            document.getElementById('search-input').value = '';
+            document.getElementById('status-filter').value = 'batch-failed';
+            resetRecordsPage();
+        }
+
+        async function runBatchSend(targets) {
+            const config = getSubmissionConfig();
+            if (!config) return;
+            isBatchSending = true;
+            updateSetupStepUI();
+            document.getElementById('batch-report').classList.add('hidden');
+            renderRecords();
+
+            const wrapper = document.getElementById('batch-progress-wrapper');
+            const bar = document.getElementById('batch-progress-bar');
+            const counter = document.getElementById('batch-progress-counter');
+            const text = document.getElementById('batch-progress-text');
+
+            wrapper.classList.remove('hidden');
+            bar.style.width = '0%';
+            counter.textContent = `0 / ${targets.length}`;
+
+            let sentCount = 0;
+            const failedIds = [];
+            try {
+                for (let i = 0; i < targets.length; i++) {
+                    const rec = targets[i];
+                    text.textContent = `جاري إرسال: ${rec.name || rec.idNumber || '#' + (i + 1)}...`;
+                    const ok = await submitRecordToGoogleForm(rec, config);
+                    if (ok) sentCount++;
+                    else failedIds.push(rec.id);
+
+                    const pct = Math.round(((i + 1) / targets.length) * 100);
+                    bar.style.width = `${pct}%`;
+                    counter.textContent = `${i + 1} / ${targets.length}`;
+
+                    if (i < targets.length - 1) {
+                        await new Promise(resolve => setTimeout(resolve, 350));
+                    }
+                }
+            } finally {
+                isBatchSending = false;
+                wrapper.classList.add('hidden');
+                updateSetupStepUI();
+                showBatchReport(sentCount, failedIds);
+            }
+        }
+
+        async function sendAllValidRecords() {
+            if (isBatchSending || records.some(r => r.status === 'sending')) return;
+
+            const targets = getAllValidSendableRecords();
+            if (targets.length === 0) {
+                showToast('لا توجد سجلات صالحة بانتظار الإرسال.', 'warning');
+                return;
+            }
+            await runBatchSend(targets);
+        }
+
+        async function sendSelectedRecords() {
+            if (isBatchSending || records.some(r => r.status === 'sending')) return;
+
+            const targets = getSelectedSendableRecords();
+            if (targets.length === 0) {
+                showToast('لا توجد سجلات صالحة غير مرسلة ضمن التحديد.', 'warning');
+                return;
+            }
+            await runBatchSend(targets);
+        }
+
+        // ==========================================
+        // Selection & Deletion Handlers
+        // ==========================================
+        function toggleSelectRecord(id, checked) {
+            const record = records.find(r => r.id === id);
+            if (record) {
+                record.selected = checked;
+                saveRecordsToStorage();
+                renderRecords();
+            }
+        }
+
+        function toggleSelectAll(checked) {
+            const filtered = getFilteredRecords();
+            filtered.forEach(r => {
+                r.selected = checked;
+            });
+            saveRecordsToStorage();
+            renderRecords();
+        }
+
+        function deleteSingleRecord(id) {
+            if (isBatchSending || records.some(r => r.id === id && r.status === 'sending')) return;
+            records = records.filter(r => r.id !== id);
+            saveRecordsToStorage();
+            renderRecords();
+            updateStats();
+            showToast('تم حذف السجل.', 'info');
+        }
+
+        function deleteSelectedRecords() {
+            const selectedCount = records.filter(r => r.selected).length;
+            if (selectedCount === 0 || isBatchSending || records.some(r => r.selected && r.status === 'sending')) return;
+
+            openConfirmModal(
+                'حذف السجلات المحددة',
+                `هل أنت متأكد من حذف ${selectedCount} سجل محدد من القائمة؟ لا يمكن التراجع عن هذا الإجراء.`,
+                () => {
+                    records = records.filter(r => !r.selected);
+                    saveRecordsToStorage();
+                    renderRecords();
+                    updateStats();
+                    showToast(`تم حذف ${selectedCount} سجل بنجاح.`, 'info');
+                }
+            );
+        }
+
+        function clearAllRecords() {
+            if (records.length === 0 || isBatchSending || records.some(r => r.status === 'sending')) return;
+
+            openConfirmModal(
+                'إفراغ القائمة بالكامل',
+                'هل أنت متأكد من حذف جميع السجلات الموجودة في الجدول؟',
+                () => {
+                    records = [];
+                    saveRecordsToStorage();
+                    renderRecords();
+                    updateStats();
+                    showToast('تم إفراغ القائمة بالكامل.', 'info');
+                }
+            );
+        }
+
+        // ==========================================
+        // Filtering, Rendering & Stats
+        // ==========================================
+        function getFilteredRecords() {
+            const searchEl = document.getElementById('search-input');
+            const filterEl = document.getElementById('status-filter');
+            const query = normalizeDigits((searchEl ? searchEl.value : '').trim().toLowerCase());
+            const statusFilter = filterEl ? filterEl.value : 'all';
+
+            return records.filter(rec => {
+                const missing = rec.status === 'failed' && rec.submissionFailure?.reason === 'missing';
+                if (statusFilter === 'batch-failed') {
+                    if (rec.status !== 'failed' || !lastBatchFailedIds.has(rec.id)) return false;
+                } else if (statusFilter === 'error') {
+                    if (rec.status !== 'error' && !missing) return false;
+                } else if (statusFilter !== 'all' && rec.status !== statusFilter) return false;
+                if (!query) return true;
+
+                const rawValues = rec.rawColumns ? Object.values(rec.rawColumns).flat() : [];
+                return [rec.name, rec.idNumber, rec.birthdate, rec.phoneNumber, rec.motherName,
+                    rec.detailedAddress, rec.gender, rec.socialStatus, ...rawValues]
+                    .some(value => normalizeDigits(value).toLowerCase().includes(query));
+            });
+        }
+
+        function resetRecordsPage() {
+            recordsPage = 1;
+            renderRecords();
+        }
+
+        function changeRecordsPageSize(value) {
+            const size = Number(value);
+            if (![25, 50, 100].includes(size)) return;
+            recordsPageSize = size;
+            resetRecordsPage();
+        }
+
+        function changeRecordsPage(value) {
+            const page = Number(value);
+            if (!Number.isInteger(page) || page < 1) return;
+            recordsPage = page;
+            renderRecords();
+        }
+
+        function updateRecordsPagination(totalRecords) {
+            const pageCount = Math.ceil(totalRecords / recordsPageSize);
+            recordsPage = Math.min(recordsPage, Math.max(1, pageCount));
+            const offset = (recordsPage - 1) * recordsPageSize;
+            const pageSelect = document.getElementById('records-page-number');
+            if (pageSelect.dataset.pageCount !== String(pageCount)) {
+                pageSelect.innerHTML = Array.from({ length: pageCount }, (_, index) => {
+                    const page = index + 1;
+                    return `<option value="${page}">${page}</option>`;
+                }).join('');
+                pageSelect.dataset.pageCount = String(pageCount);
+            }
+            pageSelect.value = pageCount ? String(recordsPage) : '';
+            pageSelect.disabled = pageCount < 2;
+            document.getElementById('records-page-size').value = String(recordsPageSize);
+            const range = document.getElementById('records-page-range');
+            const summary = totalRecords
+                ? `عرض ${offset + 1}–${Math.min(offset + recordsPageSize, totalRecords)} من ${totalRecords}`
+                : 'لا توجد نتائج';
+            if (range.textContent !== summary) range.textContent = summary;
+            return offset;
+        }
+
+        function updateStats() {
+            const total = records.length;
+            const sent = records.filter(r => r.status === 'sent').length;
+            const pending = records.filter(r => r.status === 'pending' || r.status === 'sending').length;
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-sent').textContent = sent;
+            document.getElementById('stat-pending').textContent = pending;
+        }
+
+        function getStatusBadgeHTML(rec, compact = false) {
+            const sizeClass = compact ? 'h-6 px-2 py-0 text-[11px] leading-none' : 'px-2 py-1 text-xs';
+            if (rec.status === 'sent') {
+                return `
+                    <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 ${sizeClass}"
+                        title="أُرسل الطلب، والاستلام غير مؤكد">
+                        <i class="ph-fill ph-check-circle text-emerald-600 shrink-0"></i>
+                        ${compact
+                            ? '<span aria-hidden="true">أُرسل</span><span class="sr-only">أُرسل الطلب، والاستلام غير مؤكد</span>'
+                            : '<span>أُرسل الطلب، والاستلام غير مؤكد</span>'}
+                    </span>
+                `;
+            }
+            if (rec.status === 'sending') {
+                return `
+                    <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full font-bold bg-brand-50 text-brand-700 border border-brand-200 ${sizeClass}">
+                        <i class="ph ph-spinner animate-spin shrink-0"></i>
+                        <span>جاري الإرسال...</span>
+                    </span>
+                `;
+            }
+            if (rec.status === 'failed' || rec.status === 'error' || !rec.isValid) {
+                const fields = rec.submissionFailure?.fields;
+                const label = rec.submissionFailure?.reason === 'request' ? 'تعذر الإرسال'
+                    : fields?.length ? `بيانات ناقصة (${fields.join('، ')})` : 'بيانات ناقصة';
+                return `
+                    <span class="inline-flex ${compact ? 'max-w-[140px]' : 'max-w-full'} items-center gap-1 whitespace-nowrap rounded-full font-bold bg-rose-50 text-rose-700 border border-rose-200 ${sizeClass}"
+                        title="${escapeHtml(label)}">
+                        <i class="ph-fill ph-warning-circle shrink-0 text-rose-600"></i>
+                        <span class="min-w-0 truncate">${escapeHtml(label)}</span>
+                    </span>
+                `;
+            }
+            return `
+                <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full font-bold bg-amber-50 text-amber-700 border border-amber-200 ${sizeClass}">
+                    <i class="ph-fill ph-clock text-amber-600 shrink-0"></i>
+                    <span>قيد الانتظار</span>
+                </span>
+            `;
+        }
+
+        function toggleUnmatchedColumns() {
+            showUnmatchedColumns = !showUnmatchedColumns;
+            renderRecords();
+        }
+
+        function updateRecordsLayout(layout) {
+            if (!layout) return;
+            layout.dataset.view = window.innerWidth >= 768 ? 'table' : 'cards';
+        }
+
+        function renderRecordActions(record) {
+            const isSent = record.status === 'sent';
+            const sending = record.status === 'sending' || isBatchSending;
+            return `
+                <div class="inline-flex flex-nowrap items-center gap-1 whitespace-nowrap">
+                    <button type="button" onclick="sendSingleRecord('${record.id}')"
+                        ${!record.isValid || sending ? 'disabled' : ''}
+                        class="inline-flex h-7 items-center justify-center rounded-md px-2 text-[11px] font-bold leading-none whitespace-nowrap transition disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 cursor-pointer ${
+                            isSent ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-brand-600 text-white hover:bg-brand-700'}">
+                        ${isSent ? 'إعادة إرسال' : 'إرسال'}
+                    </button>
+                    <button type="button" onclick="openPrefilledForm('${record.id}')"
+                        ${!record.isValid ? 'disabled' : ''}
+                        title="فتح النموذج معبأ مسبقاً في تبويب جديد للإرسال اليدوي"
+                        class="inline-flex h-7 items-center justify-center rounded-md border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-bold leading-none whitespace-nowrap text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer">
+                        فتح معبأ
+                    </button>
+                    <button type="button" onclick="deleteSingleRecord('${record.id}')"
+                        ${sending ? 'disabled' : ''} title="حذف السجل" aria-label="حذف السجل"
+                        class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 cursor-pointer">
+                        <i class="ph ph-trash text-sm" aria-hidden="true"></i>
+                    </button>
+                </div>`;
+        }
+
+        function renderRecordExtraInput(record, field, formKey, layout, readValue, required, missing) {
+            const value = readRecordExtraField(record, field, formSettings, formKey, readValue);
+            const sizeClasses = layout === 'table'
+                ? 'h-7 w-36 min-w-[110px] rounded-md px-2 py-0.5 text-xs leading-tight'
+                : 'h-8 w-full min-w-0 rounded-lg px-2 py-1 text-xs';
+            const disabledAttr = isBatchSending || record.status === 'sending' ? 'disabled' : '';
+            const sharedClasses = `${sizeClasses} border border-slate-300 bg-white text-slate-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-100 ${missing ? 'required-field-empty' : ''}`;
+
+            if ((field.typeCode === 2 || field.typeCode === 3) && Array.isArray(field.options) && field.options.length > 0) {
+                const optionList = value && !field.options.includes(value) ? [value, ...field.options] : field.options;
+                const optionsHtml = optionList.map(opt =>
+                    `<option value="${escapeHtml(opt)}"${opt === value ? ' selected' : ''}>${escapeHtml(opt)}</option>`
+                ).join('');
+                return `<select dir="auto"
+                    id="${layout}-extra-${record.id}-${field.entryKey}"
+                    data-record-id="${record.id}" data-entry-key="${field.entryKey}"
+                    aria-label="${escapeHtml(field.title)}"
+                    aria-required="${required}" aria-invalid="${missing}"
+                    ${disabledAttr}
+                    class="${sharedClasses}">
+                    <option value="">— اختر —</option>
+                    ${optionsHtml}
+                </select>`;
+            }
+
+            return `<input type="text" dir="auto"
+                id="${layout}-extra-${record.id}-${field.entryKey}"
+                data-record-id="${record.id}" data-entry-key="${field.entryKey}"
+                aria-label="${escapeHtml(field.title)}" value="${escapeHtml(value)}"
+                aria-required="${required}" aria-invalid="${missing}"
+                ${field.isDateQuestion ? 'title="YYYY-MM-DD"' : ''}
+                ${disabledAttr}
+                class="${sharedClasses}">`;
+        }
+
+        function renderMissingRequiredValue(label) {
+            return `<span class="required-field-empty inline-block h-7 w-full min-w-[72px] rounded-md border px-2 align-middle"
+                aria-label="حقل مطلوب: ${escapeHtml(label)}" title="حقل مطلوب"></span>`;
+        }
+
+        function handleRecordExtraInput(event) {
+            const input = event.target;
+            const { recordId, entryKey } = input.dataset;
+            if (!entryKey || isBatchSending) return;
+            const field = getExtraFormFields(formSettings).find(candidate => candidate.entryKey === entryKey);
+            const record = records.find(candidate => candidate.id === recordId);
+            if (!field || !record || record.status === 'sending') return;
+
+            const formKey = getResolvedFormEndpoints().actionUrl;
+            const sourceTitle = createSourceValueReader()(record)(field.title, entryKey, 'title');
+            const hasValue = hasResponseValue(input.value, field.title, sourceTitle);
+            if (event.type === 'change' && !hasValue) input.value = '';
+            record.extraValuesByForm ??= {};
+            record.extraValuesByForm[formKey] ??= {};
+            record.extraValuesByForm[formKey][entryKey] = input.value;
+            saveRecordsToStorage();
+
+            const missing = formSettings.requiredEntryKeys.some(key => normalizeEntryKey(key) === entryKey)
+                && !hasValue;
+            input.classList.toggle('required-field-empty', missing);
+            input.ariaInvalid = String(missing);
+            for (const layout of ['table', 'card']) {
+                const mirror = document.getElementById(`${layout}-extra-${recordId}-${entryKey}`);
+                if (mirror && mirror !== input) {
+                    mirror.value = hasValue ? input.value : '';
+                    mirror.classList.toggle('required-field-empty', missing);
+                    mirror.ariaInvalid = String(missing);
+                }
+            }
+        }
+
+        function getRawColumnDisplayValue(record, colTitle) {
+            if (record.rawColumns && Object.hasOwn(record.rawColumns, colTitle)) {
+                const val = record.rawColumns[colTitle];
+                return Array.isArray(val) ? val.filter(v => String(v ?? '').trim() !== '').join(' | ') : String(val ?? '');
+            }
+            const match = (record.sourceFields || []).find(f => f.title === colTitle);
+            return match ? String(match.value ?? '') : '';
+        }
+
+        function renderRecords() {
+            const filtered = getFilteredRecords();
+            const offset = updateRecordsPagination(filtered.length);
+            const pageRecords = filtered.slice(offset, offset + recordsPageSize);
+            const theadRow = document.getElementById('records-table-head-row');
+            const tbody = document.getElementById('records-table-body');
+            const cardsContainer = document.getElementById('records-cards-container');
+            const emptyState = document.getElementById('empty-state');
+            const activeColumns = getConfiguredStandardFields(formSettings);
+            const nameColumn = activeColumns.find(field => field.key === 'fullName');
+            const cardColumns = activeColumns.filter(field => field.key !== 'fullName');
+            const extraFields = getExtraFormFields(formSettings);
+            const { unmatchedColumns } = computeFormMappingStatus();
+            const hasDetectedForm = (formSettings.detectedFields || []).length > 0;
+            const visibleUnmatchedColumns = (!hasDetectedForm || showUnmatchedColumns) ? unmatchedColumns : [];
+            const toggleUnmatchedBtn = document.getElementById('btn-toggle-unmatched-cols');
+            if (toggleUnmatchedBtn) {
+                const showToggle = hasDetectedForm && unmatchedColumns.length > 0;
+                toggleUnmatchedBtn.classList.toggle('hidden', !showToggle);
+                if (showToggle) {
+                    toggleUnmatchedBtn.textContent = showUnmatchedColumns
+                        ? `إخفاء الأعمدة الإضافية (${unmatchedColumns.length})`
+                        : `عرض الأعمدة غير المربوطة (${unmatchedColumns.length})`;
+                }
+            }
+            const readSource = createSourceValueReader();
+            const formKey = getResolvedFormEndpoints().actionUrl;
+            const requiredEntries = new Set(formSettings.requiredEntryKeys.map(normalizeEntryKey).filter(Boolean));
+            const responseConfig = { actionUrl: formKey, settings: formSettings, standardFields: activeColumns, extraFields, readSource };
+            const missingByRecord = new Map(pageRecords.map(record => [
+                record,
+                requiredEntries.size
+                    ? getMissingRequiredEntries(buildResponseParams(record, responseConfig, true), formSettings.requiredEntryKeys)
+                    : new Set()
+            ]));
+            const layout = document.getElementById('records-layout');
+            updateRecordsLayout(layout);
+
+            if (theadRow) {
+                const fieldHeadersHtml = activeColumns
+                    .map(field => `<th scope="col" class="px-2.5 py-2 whitespace-nowrap"><span class="block max-w-[160px] truncate" title="${escapeHtml(field.labelAr)}">${escapeHtml(field.labelAr)}</span></th>`)
+                    .join('');
+                const extraHeadersHtml = extraFields.map(field => `
+                    <th scope="col" class="px-2.5 py-2 whitespace-nowrap">
+                        <span class="block max-w-[160px] truncate" title="${escapeHtml(field.title)}">${escapeHtml(field.title)}</span>
+                    </th>`
+                ).join('');
+                const rawHeadersHtml = visibleUnmatchedColumns.map(colTitle => `
+                    <th scope="col" class="px-2.5 py-2 whitespace-nowrap text-slate-400">
+                        <span class="block max-w-[160px] truncate" title="${escapeHtml(colTitle)}">${escapeHtml(colTitle)}</span>
+                    </th>`
+                ).join('');
+
+                theadRow.innerHTML = `
+                    <th scope="col" class="w-9 px-2 py-2 text-center">
+                        <input type="checkbox" id="select-all-checkbox" onchange="toggleSelectAll(this.checked)"
+                            aria-label="تحديد كل النتائج عبر الصفحات" title="تحديد كل النتائج عبر الصفحات"
+                            class="w-3.5 h-3.5 align-middle rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
+                    </th>
+                    <th scope="col" class="w-9 px-2 py-2 text-center">#</th>
+                    ${fieldHeadersHtml}
+                    ${extraHeadersHtml}
+                    ${rawHeadersHtml}
+                    <th scope="col" class="px-2.5 py-2 whitespace-nowrap">الحالة</th>
+                    <th scope="col" class="px-2.5 py-2 whitespace-nowrap text-left">إجراءات</th>
+                `;
+            }
+
+            if (pageRecords.length === 0) {
+                tbody.innerHTML = '';
+                cardsContainer.innerHTML = '';
+                document.getElementById('records-empty-message').textContent = records.length
+                    ? 'لا توجد سجلات تطابق البحث أو التصفية.'
+                    : 'ارفع ملف Excel أو CSV لعرض السجلات هنا.';
+                emptyState.classList.remove('hidden');
+                updateSelectionUI(filtered);
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            // Render Desktop Table Rows
+            tbody.innerHTML = pageRecords.map((rec, idx) => {
+                const readValue = readSource(rec);
+                const missing = missingByRecord.get(rec);
+                const fieldCellsHtml = activeColumns.map(field => {
+                    const val = getRecordStandardValue(rec, field, readValue);
+                    if (missing.has(field.entryKey)) {
+                        return `<td class="px-2.5 py-1.5">${renderMissingRequiredValue(field.labelAr)}</td>`;
+                    }
+                    if (!hasResponseValue(val)) {
+                        return `<td class="px-2.5 py-1.5 text-slate-300">—</td>`;
+                    }
+                    const isNumField = field.numeric || field.key === 'phoneNumber';
+                    const maxWidthClass = field.key === 'fullName' || field.key === 'detailedAddress' ? 'max-w-[200px]' : 'max-w-[140px]';
+                    return `<td class="px-2.5 py-1.5 font-semibold text-slate-700">
+                        <span class="${isNumField ? 'num-en' : ''} record-value-single-line ${maxWidthClass} ${field.badgeClass || 'bg-slate-100 border-slate-200'} border px-1.5 py-0.5 rounded text-[11px]"
+                            title="${escapeHtml(val)}">${escapeHtml(val)}</span>
+                    </td>`;
+                }).join('');
+                const extraCellsHtml = extraFields.map(field => `
+                    <td class="px-2.5 py-1.5">${renderRecordExtraInput(rec, field, formKey, 'table', readValue, requiredEntries.has(field.entryKey), missing.has(field.entryKey))}</td>`
+                ).join('');
+                const rawCellsHtml = visibleUnmatchedColumns.map(colTitle => {
+                    const val = getRawColumnDisplayValue(rec, colTitle);
+                    if (!val.trim()) return `<td class="px-2.5 py-1.5 text-slate-300">—</td>`;
+                    return `<td class="px-2.5 py-1.5 text-xs font-medium text-slate-600">
+                        <span class="record-value-single-line max-w-[180px]" title="${escapeHtml(val)}">${escapeHtml(val)}</span>
+                    </td>`;
+                }).join('');
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition ${rec.selected ? 'bg-brand-50/30' : ''}">
+                        <td class="px-2 py-1.5 text-center">
+                            <input type="checkbox"
+                                ${rec.selected ? 'checked' : ''}
+                                onchange="toggleSelectRecord('${rec.id}', this.checked)"
+                                class="w-3.5 h-3.5 align-middle rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
+                        </td>
+                        <td class="px-2 py-1.5 text-center font-bold text-slate-400"><span class="num-en">${offset + idx + 1}</span></td>
+                        ${fieldCellsHtml}
+                        ${extraCellsHtml}
+                        ${rawCellsHtml}
+                        <td class="px-2.5 py-1.5 whitespace-nowrap">${getStatusBadgeHTML(rec, true)}</td>
+                        <td class="px-2.5 py-1.5 whitespace-nowrap text-left">
+                            ${renderRecordActions(rec)}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Render Mobile Cards
+            cardsContainer.innerHTML = pageRecords.map((rec, idx) => {
+                const readValue = readSource(rec);
+                const missing = missingByRecord.get(rec);
+                const name = nameColumn ? getRecordStandardValue(rec, nameColumn, readValue) : (rec.name || '');
+                const fieldBadgesHtml = cardColumns.map(field => {
+                    const val = getRecordStandardValue(rec, field, readValue);
+                    if (missing.has(field.entryKey)) {
+                        return `<span>${escapeHtml(field.labelAr)} ${renderMissingRequiredValue(field.labelAr)}</span>`;
+                    }
+                    if (!hasResponseValue(val)) return '';
+                    const isNumField = field.numeric || field.key === 'phoneNumber';
+                    return `<span class="${field.badgeClass || 'bg-slate-100 border-slate-200'} max-w-full border px-2 py-0.5 rounded font-medium [overflow-wrap:anywhere]">
+                        <span class="opacity-75">${escapeHtml(field.labelAr)}:</span>
+                        <span class="${isNumField ? 'num-en' : ''} max-w-full font-semibold">${escapeHtml(val)}</span>
+                    </span>`;
+                }).join('');
+                const rawBadgesHtml = visibleUnmatchedColumns.map(colTitle => {
+                    const val = getRawColumnDisplayValue(rec, colTitle);
+                    if (!val.trim()) return '';
+                    return `<span class="bg-slate-100 border-slate-200 max-w-full border px-2 py-0.5 rounded font-medium [overflow-wrap:anywhere]">
+                        <span class="opacity-75">${escapeHtml(colTitle)}:</span>
+                        <span class="max-w-full font-semibold">${escapeHtml(val)}</span>
+                    </span>`;
+                }).join('');
+                const extraInputsHtml = extraFields.map(field => `
+                    <label class="block text-xs font-semibold text-slate-700">
+                        <span class="mb-1 block">${escapeHtml(field.title)}</span>
+                        ${renderRecordExtraInput(rec, field, formKey, 'card', readValue, requiredEntries.has(field.entryKey), missing.has(field.entryKey))}
+                    </label>`
+                ).join('');
+
+                return `
+                    <div class="p-4 space-y-3 ${rec.selected ? 'bg-brand-50/30' : 'bg-white'}">
+                        <div class="flex min-w-0 items-start gap-3">
+                            <input type="checkbox"
+                                ${rec.selected ? 'checked' : ''}
+                                onchange="toggleSelectRecord('${rec.id}', this.checked)"
+                                class="mt-1 w-4 h-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold text-slate-400 num-en">#${offset + idx + 1}</span>
+                                    ${nameColumn && missing.has(nameColumn.entryKey) ? renderMissingRequiredValue(nameColumn.labelAr)
+                                        : name ? `<h4 class="font-bold text-slate-900 text-sm [overflow-wrap:anywhere]">${escapeHtml(name)}</h4>` : ''}
+                                </div>
+                                ${(fieldBadgesHtml || rawBadgesHtml) ? `<div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">${fieldBadgesHtml}${rawBadgesHtml}</div>` : ''}
+                            </div>
+                        </div>
+
+                        ${extraInputsHtml ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${extraInputsHtml}</div>` : ''}
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <div>${getStatusBadgeHTML(rec)}</div>
+                            ${renderRecordActions(rec)}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateSelectionUI(filtered);
+        }
+
+        function updateSelectionUI(filtered) {
+            const matchingSelected = filtered.filter(record => record.selected).length;
+            for (const id of ['select-all-checkbox', 'select-all-cards-checkbox']) {
+                const checkbox = document.getElementById(id);
+                checkbox.checked = filtered.length > 0 && matchingSelected === filtered.length;
+                checkbox.indeterminate = matchingSelected > 0 && matchingSelected < filtered.length;
+                checkbox.disabled = filtered.length === 0;
+            }
+
+            const selectedTotal = records.filter(r => r.selected).length;
+            const selectedReadyToSend = getSelectedSendableRecords().length;
+            const hasSendingRecord = records.some(r => r.status === 'sending');
+            const selectedCountEl = document.getElementById('selected-sendable-count');
+            const btnSendSelected = document.getElementById('btn-send-selected');
+            const btnDeleteSelected = document.getElementById('btn-delete-selected');
+
+            if (selectedCountEl) selectedCountEl.textContent = selectedReadyToSend;
+            if (btnSendSelected) btnSendSelected.disabled = isBatchSending || hasSendingRecord || isAutoDetecting || selectedReadyToSend === 0;
+            if (btnDeleteSelected) btnDeleteSelected.disabled = isBatchSending || hasSendingRecord || selectedTotal === 0;
+            updateSetupStepUI();
+        }
+
+        // ==========================================
+        // Custom Modal & Toast Helpers
+        // ==========================================
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            pendingConfirmCallback = onConfirm;
+            
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            document.getElementById('modal-confirm-btn').onclick = () => {
+                if (pendingConfirmCallback) pendingConfirmCallback();
+                closeConfirmModal();
+            };
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingConfirmCallback = null;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-emerald-900 text-white border-emerald-700',
+                error: 'bg-rose-900 text-white border-rose-700',
+                warning: 'bg-amber-900 text-white border-amber-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+
+            const icons = {
+                success: 'ph-check-circle text-emerald-400',
+                error: 'ph-x-circle text-rose-400',
+                warning: 'ph-warning text-amber-400',
+                info: 'ph-info text-brand-400'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i class="ph-fill ${icons[type] || icons.info} text-lg shrink-0"></i>
+                <span class="flex-1 leading-snug">${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>

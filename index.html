@@ -925,15 +925,22 @@
         }
 
         function getResolvedFormEndpoints(rawUrl = formSettings.formUrl) {
-            const emptyEndpoints = { actionUrl: '', viewUrl: '' };
+            const emptyEndpoints = { actionUrl: '', viewUrl: '', isShortUrl: false };
             try {
-                const url = new URL(rawUrl);
-                const match = url.pathname.match(/^(\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+)(?:\/(?:viewform|formResponse|edit))?\/?$/);
-                if (url.origin !== 'https://docs.google.com' || url.username || url.password || !match) {
+                const url = new URL(String(rawUrl || '').trim());
+                if (url.protocol !== 'https:' || url.username || url.password || url.port) {
                     return emptyEndpoints;
                 }
-                const base = url.origin + match[1].replace(/^\/forms\/u\/\d+\//, '/forms/');
-                return { actionUrl: base + '/formResponse', viewUrl: base + '/viewform' };
+                if (url.hostname === 'docs.google.com') {
+                    const match = url.pathname.match(/^(\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+)(?:\/(?:viewform|formResponse|preview|edit))?\/?$/);
+                    if (!match) return emptyEndpoints;
+                    const base = url.origin + match[1].replace(/^\/forms\/u\/\d+\//, '/forms/');
+                    return { actionUrl: base + '/formResponse', viewUrl: base + '/viewform', isShortUrl: false };
+                }
+                if (url.hostname === 'forms.gle' && /^\/[A-Za-z0-9_-]{4,}\/?$/.test(url.pathname)) {
+                    return { actionUrl: '', viewUrl: `${url.origin}${url.pathname.replace(/\/+$/, '')}`, isShortUrl: true };
+                }
+                return emptyEndpoints;
             } catch {
                 return emptyEndpoints;
             }
@@ -1215,6 +1222,43 @@
             ]
         ];
 
+        async function fetchGoogleFormFieldsViaApi(targetUrl) {
+            if (typeof window !== 'undefined' && window.location && !/^https?:$/.test(window.location.protocol)) {
+                throw new Error('Serverless API unavailable on non-HTTP protocol');
+            }
+            const apiUrl = `/api/fetch-form?url=${encodeURIComponent(targetUrl)}`;
+            const response = await fetch(apiUrl, { signal: AbortSignal.timeout(12000) });
+
+            if (response.status === 403) {
+                let payload = null;
+                try { payload = await response.json(); } catch {}
+                if (payload?.code === 'AUTH_REQUIRED') {
+                    const authErr = new Error('النموذج يتطلب تسجيل دخول Google وليس متاحاً للعامة.');
+                    authErr.code = 'AUTH_REQUIRED';
+                    throw authErr;
+                }
+            }
+
+            if (!response.ok) {
+                throw new Error(`/api/fetch-form HTTP ${response.status}`);
+            }
+
+            const htmlText = await response.text();
+            const detectedFields = extractFieldsFromGoogleFormHtml(htmlText);
+            const resolvedFormUrl = response.headers.get('X-Resolved-Form-Url') || '';
+            return { detectedFields, resolvedFormUrl, proxyName: '/api/fetch-form' };
+        }
+
+        async function fetchGoogleFormFields(targetUrl) {
+            try {
+                return await fetchGoogleFormFieldsViaApi(targetUrl);
+            } catch (apiErr) {
+                if (apiErr?.code === 'AUTH_REQUIRED') throw apiErr;
+                console.info('Primary /api/fetch-form unavailable, falling back to public CORS proxies:', apiErr?.message || apiErr);
+                return await fetchGoogleFormFieldsViaProxies(targetUrl);
+            }
+        }
+
         async function fetchGoogleFormFieldsViaProxies(viewUrl) {
             const errors = [];
 
@@ -1305,7 +1349,7 @@
             const { viewUrl } = getResolvedFormEndpoints();
             if (!viewUrl) {
                 if (manualTrigger) {
-                    showToast('أدخل الرابط الكامل لنموذج جوجل المنتهي بـ /viewform أو /formResponse.', 'warning');
+                    showToast('أدخل رابط نموذج جوجل صالح (docs.google.com/forms أو forms.gle).', 'warning');
                 }
                 return;
             }
@@ -1321,19 +1365,29 @@
             if (label) label.textContent = 'جاري الكشف...';
 
             try {
-                const { detectedFields } = await fetchGoogleFormFieldsViaProxies(viewUrl);
+                const { detectedFields, resolvedFormUrl } = await fetchGoogleFormFields(viewUrl);
                 if (settingsAtStart.formUrl !== formSettings.formUrl) return;
 
-                lastDetectedViewUrl = viewUrl;
+                if (resolvedFormUrl && getResolvedFormEndpoints(resolvedFormUrl).actionUrl) {
+                    formSettings = { ...formSettings, formUrl: resolvedFormUrl };
+                    const urlInput = document.getElementById('cfg-form-url');
+                    if (urlInput) urlInput.value = resolvedFormUrl;
+                }
+
+                lastDetectedViewUrl = getResolvedFormEndpoints().viewUrl || viewUrl;
                 document.getElementById('html-fallback-wrapper')?.classList.add('hidden');
                 applyDetectedFieldsToSettings(detectedFields);
                 showToast(`تم اكتشاف ${detectedFields.length} حقل وربطها تلقائياً!`, 'success');
             } catch (err) {
                 if (settingsAtStart.formUrl !== formSettings.formUrl) return;
-                console.warn('Auto-detect fetch failed across all proxies:', err);
-                document.getElementById('html-fallback-wrapper')?.classList.remove('hidden');
-                if (manualTrigger) {
-                    showToast('تعذر الجلب التلقائي (تأكد أن النموذج عام وليس مقيداً بتسجيل الدخول). يمكنك لصق مصدر الصفحة أدناه.', 'warning');
+                console.warn('Auto-detect fetch failed:', err);
+                if (err?.code === 'AUTH_REQUIRED') {
+                    showToast(err.message, 'error');
+                } else {
+                    document.getElementById('html-fallback-wrapper')?.classList.remove('hidden');
+                    if (manualTrigger) {
+                        showToast('تعذر الجلب التلقائي (تأكد أن النموذج عام وليس مقيداً بتسجيل الدخول). يمكنك لصق مصدر الصفحة أدناه.', 'warning');
+                    }
                 }
             } finally {
                 isAutoDetecting = false;
